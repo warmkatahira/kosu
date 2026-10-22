@@ -28,6 +28,13 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // ジンジャーAPI（稼働時間の取得）。詳細は App\Support\Jinjer\JinjerClient
+    'jinjer' => [
+        'base_url' => env('JINJER_BASE_URL', 'https://api.jinjer.biz'),
+        'api_key' => env('JINJER_API_KEY'),
+        'api_secret' => env('JINJER_API_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 工数管理システムのアイコン：時計の文字盤を荷主ごとの色で塗り分けて「時間を割り振る」を表す -->
+  <rect width="64" height="64" rx="14" fill="#2f4858"/>
+  <circle cx="32" cy="32" r="22" fill="#f4f1ea"/>
+  <!-- 割り振り（扇形3つ）：12時→4時、4時→7時半、7時半→10時 -->
+  <path d="M32 32 L32 13 A19 19 0 0 1 48.45 41.5 Z" fill="#e9a23b"/>
+  <path d="M32 32 L48.45 41.5 A19 19 0 0 1 22.5 48.45 Z" fill="#4f9d8f"/>
+  <path d="M32 32 L22.5 48.45 A19 19 0 0 1 15.55 22.5 Z" fill="#c8664f"/>
+  <!-- 針 -->
+  <path d="M32 32 L32 18 M32 32 L41 37" stroke="#2f4858" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <circle cx="32" cy="32" r="3" fill="#2f4858"/>
+</svg>

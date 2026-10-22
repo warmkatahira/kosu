@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureCurrentBase;
+use App\Http\Middleware\EnsureRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,7 +14,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            // 権限チェック（例: role:admin,base_manager）
+            'role' => EnsureRole::class,
+            // 画面に出す拠点を決める（荷主・従業員・実績はこの拠点のものだけ）
+            'current.base' => EnsureCurrentBase::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Base;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -26,20 +27,37 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
+            'login_id' => fake()->unique()->userName(),
+            'role' => User::ROLE_GENERAL,
+            'base_id' => Base::factory(),
+            'is_active' => true,
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    /** 管理者（全拠点を扱うので所属拠点なし） */
+    public function admin(): static
     {
         return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+            'role' => User::ROLE_ADMIN,
+            'base_id' => null,
+        ]);
+    }
+
+    /** 拠点責任者 */
+    public function baseManager(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_BASE_MANAGER,
+        ]);
+    }
+
+    /** 無効（ログインできない） */
+    public function inactive(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_active' => false,
         ]);
     }
 }

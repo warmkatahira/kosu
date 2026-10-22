@@ -3,7 +3,58 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
+/**
+ * カラーパレット（favicon と同じ色）
+ *   メイン（濃紺）#2F4858 ／ 背景 #F4F1EA ／ アクセント（山吹）#E9A23B
+ *
+ * - primary は見出し・ヘッダー・確定ボタンなど。白文字を載せられる濃さ（コントラスト 9.6:1）。
+ * - accent は「残り時間」など目を引かせたいところ。明るいので文字は primary を載せる。
+ * - 割り振り済みの荷主ボタンは teal（favicon の扇形の1色）で示す。
+ */
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', ui-sans-serif, system-ui, sans-serif;
+
+    --color-primary: #2f4858;
+    --color-primary-dark: #233743;
+    --color-primary-light: #e3e9ec;
+
+    --color-accent: #e9a23b;
+    --color-accent-light: #fbefd9;
+
+    --color-teal: #4f9d8f;
+    --color-teal-dark: #3d7d72;
+    --color-teal-light: #e1f0ed;
+
+    --color-paper: #f4f1ea;
+}
+
+/* タブレットでボタンを連打したときに、文字が選択されたりダブルタップで拡大されたりしないように */
+.touch-button {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* フラッシュメッセージは6秒後に畳まれて消える */
+.flash-message {
+    animation: flash-out 0.4s ease-in 6s forwards;
+}
+
+@keyframes flash-out {
+    to {
+        opacity: 0;
+        height: 0;
+        margin: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        border-width: 0;
+        overflow: hidden;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flash-message {
+        animation: none;
+    }
 }
