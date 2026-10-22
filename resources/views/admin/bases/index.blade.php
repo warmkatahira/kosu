@@ -10,7 +10,7 @@
 
     <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 overflow-x-auto">
         <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-left">
+            <thead class="bg-primary text-white text-left">
                 <tr>
                     <th class="px-4 py-3">拠点名</th>
                     <th class="px-4 py-3 whitespace-nowrap">ユーザー</th>
@@ -31,8 +31,8 @@
                         <td class="px-4 py-3 tabular-nums">{{ $base->sort_order }}</td>
                         <td class="px-4 py-3">@include('admin.partials.status-badge', ['active' => $base->is_active])</td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <a href="{{ route('admin.bases.edit', $base) }}" class="text-primary hover:underline">編集</a>
-                            @include('admin.partials.delete-button', ['action' => route('admin.bases.destroy', $base), 'name' => $base->name])
+                            @include('partials.edit-button', ['href' => route('admin.bases.edit', $base)])
+                            @include('partials.delete-button', ['action' => route('admin.bases.destroy', $base), 'name' => $base->name])
                         </td>
                     </tr>
                 @empty

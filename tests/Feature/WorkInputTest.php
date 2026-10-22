@@ -50,6 +50,18 @@ class WorkInputTest extends TestCase
             ->assertDontSee($other->name);
     }
 
+    public function test_index_lists_pending_employees_before_confirmed_ones(): void
+    {
+        $this->employee->update(['name' => '確定した人', 'sort_order' => 1]);
+        Employee::factory()->for($this->base)->create(['name' => 'まだの人', 'sort_order' => 2]);
+        $this->confirmedRecord(Customer::factory()->for($this->base)->create());
+
+        $this->actingAs($this->tablet)
+            ->get(route('input.index', ['date' => '2026-10-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['未入力', 'まだの人', '確定済', '確定した人']);
+    }
+
     public function test_show_displays_working_time_and_base_customers_with_tabs(): void
     {
         $customer = Customer::factory()->for($this->base)->create(['name' => '荷主あ']);

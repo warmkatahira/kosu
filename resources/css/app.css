@@ -58,3 +58,207 @@
         animation: none;
     }
 }
+
+/**
+ * ログイン画面のアニメーション
+ *   - login-rise: 下からふわっと出てくる（--delay で順番をずらす）
+ *   - login-clock: 時計の扇形が順に開き、針がゆっくり回る
+ *   - login-blob: 背景の色玉がゆらゆら漂う
+ *   - login-shake: エラー時に軽く揺れる
+ */
+.login-rise {
+    opacity: 0;
+    animation: login-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s) forwards;
+}
+
+@keyframes login-rise {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.login-clock {
+    animation: login-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes login-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.6) rotate(-20deg);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.login-clock__slice,
+.login-clock__hand {
+    transform-box: view-box;
+    transform-origin: 32px 32px;
+}
+
+.login-clock__slice {
+    transform: scale(0);
+    animation: login-slice 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) var(--delay, 0s) forwards;
+}
+
+@keyframes login-slice {
+    to {
+        transform: scale(1);
+    }
+}
+
+.login-clock__hand--minute {
+    animation: login-spin 12s linear infinite;
+}
+
+.login-clock__hand--hour {
+    animation: login-spin 144s linear infinite;
+}
+
+@keyframes login-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.login-blob {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(48px);
+    opacity: 0.35;
+    animation: login-float 14s ease-in-out infinite alternate;
+}
+
+.login-blob--accent {
+    width: 18rem;
+    height: 18rem;
+    top: -4rem;
+    left: -4rem;
+    background: var(--color-accent);
+}
+
+.login-blob--teal {
+    width: 22rem;
+    height: 22rem;
+    bottom: -6rem;
+    right: -6rem;
+    background: var(--color-teal);
+    animation-duration: 18s;
+    animation-delay: -6s;
+}
+
+.login-blob--clay {
+    width: 12rem;
+    height: 12rem;
+    top: 55%;
+    left: 10%;
+    background: #c8664f;
+    opacity: 0.25;
+    animation-duration: 16s;
+    animation-delay: -3s;
+}
+
+@keyframes login-float {
+    from {
+        transform: translate(0, 0) scale(1);
+    }
+    to {
+        transform: translate(3rem, 2rem) scale(1.15);
+    }
+}
+
+.login-submit::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.25) 50%, transparent 70%);
+    transform: translateX(-100%);
+    animation: login-shine 4s ease-in-out 1.5s infinite;
+}
+
+@keyframes login-shine {
+    0%,
+    60% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.login-shake {
+    animation: login-shake 0.45s ease-in-out;
+}
+
+@keyframes login-shake {
+    20%,
+    60% {
+        transform: translateX(-6px);
+    }
+    40%,
+    80% {
+        transform: translateX(6px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-rise,
+    .login-clock,
+    .login-clock__slice,
+    .login-clock__hand,
+    .login-blob,
+    .login-submit::after,
+    .login-shake {
+        animation: none;
+        transform: none;
+    }
+
+    .login-rise {
+        opacity: 1;
+    }
+}
+
+/*
+ * 工数入力の荷主タブ。
+ * 押していないタブも枠・影・下の厚みでボタンだと分かるようにし、選んでいるタブは濃紺で塗る。
+ */
+.tab-button {
+    color: var(--color-primary);
+    background: #fff;
+    border: 1px solid rgb(47 72 88 / 0.2);
+    box-shadow: 0 2px 0 rgb(47 72 88 / 0.15), 0 1px 3px rgb(0 0 0 / 0.06);
+}
+
+.tab-button:hover {
+    border-color: var(--color-primary);
+    background: var(--color-primary-light);
+}
+
+.tab-button:active {
+    transform: translateY(2px);
+    box-shadow: none;
+}
+
+.tab-button .tab-count {
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+}
+
+.tab-button[aria-selected='true'] {
+    color: #fff;
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    box-shadow: 0 4px 12px -2px rgb(47 72 88 / 0.35);
+}
+
+.tab-button[aria-selected='true'] .tab-count {
+    background: rgb(255 255 255 / 0.2);
+    color: #fff;
+}

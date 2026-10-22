@@ -73,14 +73,31 @@
                 @if ($customers->isEmpty())
                     <div class="bg-white rounded-xl p-10 text-center text-gray-400">{{ $base->name }} に荷主が登録されていません。</div>
                 @else
-                    {{-- タブ（「全て」は常に先頭） --}}
-                    <div class="flex gap-2 overflow-x-auto pb-2 mb-3 -mx-1 px-1" role="tablist" aria-label="荷主の絞り込み">
-                        <button type="button" role="tab" data-tab="all" aria-selected="true"
-                                class="touch-button tab-button shrink-0 px-5 py-2.5 rounded-full text-base font-medium ring-1 transition">全て</button>
-                        @foreach ($tabs as $tab)
-                            <button type="button" role="tab" data-tab="{{ $tab->id }}" aria-selected="false"
-                                    class="touch-button tab-button shrink-0 px-5 py-2.5 rounded-full text-base font-medium ring-1 transition">{{ $tab->name }}</button>
-                        @endforeach
+                    {{-- タブ（「全て」は常に先頭）。荷主の数を添える --}}
+                    @php
+                        $customerIds = $customers->pluck('id');
+                        $tabItems = collect([['id' => 'all', 'name' => '全て', 'count' => $customers->count()]])
+                            ->concat($tabs->map(fn ($tab) => [
+                                'id' => (string) $tab->id,
+                                'name' => $tab->name,
+                                'count' => $tab->customers->pluck('id')->intersect($customerIds)->count(),
+                            ]));
+                    @endphp
+                    <div class="mb-4 rounded-2xl bg-primary-light/60 p-2 ring-1 ring-primary/10">
+                        <div class="flex gap-2 overflow-x-auto pb-0.5" role="tablist" aria-label="荷主の絞り込み">
+                            @foreach ($tabItems as $item)
+                                <button type="button" role="tab" data-tab="{{ $item['id'] }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}"
+                                        class="touch-button tab-button group shrink-0 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-base font-bold transition">
+                                    @if ($item['id'] === 'all')
+                                        <svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-70" aria-hidden="true">
+                                            <path fill-rule="evenodd" d="M4.25 2A2.25 2.25 0 0 0 2 4.25v2.5A2.25 2.25 0 0 0 4.25 9h2.5A2.25 2.25 0 0 0 9 6.75v-2.5A2.25 2.25 0 0 0 6.75 2h-2.5Zm0 9A2.25 2.25 0 0 0 2 13.25v2.5A2.25 2.25 0 0 0 4.25 18h2.5A2.25 2.25 0 0 0 9 15.75v-2.5A2.25 2.25 0 0 0 6.75 11h-2.5Zm9-9A2.25 2.25 0 0 0 11 4.25v2.5A2.25 2.25 0 0 0 13.25 9h2.5A2.25 2.25 0 0 0 18 6.75v-2.5A2.25 2.25 0 0 0 15.75 2h-2.5Zm0 9A2.25 2.25 0 0 0 11 13.25v2.5A2.25 2.25 0 0 0 13.25 18h2.5A2.25 2.25 0 0 0 18 15.75v-2.5A2.25 2.25 0 0 0 15.75 11h-2.5Z" clip-rule="evenodd"/>
+                                        </svg>
+                                    @endif
+                                    <span>{{ $item['name'] }}</span>
+                                    <span class="tab-count min-w-6 rounded-full px-1.5 py-0.5 text-xs tabular-nums">{{ $item['count'] }}</span>
+                                </button>
+                            @endforeach
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3" id="customer-buttons">
@@ -233,11 +250,6 @@
                     tabButtons.forEach((button) => {
                         const selected = button.dataset.tab === tab;
                         button.setAttribute('aria-selected', selected);
-                        button.classList.toggle('bg-primary', selected);
-                        button.classList.toggle('text-white', selected);
-                        button.classList.toggle('ring-primary', selected);
-                        button.classList.toggle('bg-white', ! selected);
-                        button.classList.toggle('ring-black/10', ! selected);
                     });
 
                     let visible = 0;

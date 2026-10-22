@@ -11,7 +11,7 @@
 
     <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 overflow-x-auto">
         <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-left">
+            <thead class="bg-primary text-white text-left">
                 <tr>
                     <th class="px-4 py-3">氏名</th>
                     <th class="px-4 py-3">ログインID</th>
@@ -30,9 +30,9 @@
                         <td class="px-4 py-3 text-gray-500">{{ $user->base?->name ?? ($user->isAdmin() ? '全拠点' : '—') }}</td>
                         <td class="px-4 py-3">@include('admin.partials.status-badge', ['active' => $user->is_active])</td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <a href="{{ route('admin.users.edit', $user) }}" class="text-primary hover:underline">編集</a>
+                            @include('partials.edit-button', ['href' => route('admin.users.edit', $user)])
                             @unless ($user->is(auth()->user()))
-                                @include('admin.partials.delete-button', ['action' => route('admin.users.destroy', $user), 'name' => $user->name])
+                                @include('partials.delete-button', ['action' => route('admin.users.destroy', $user), 'name' => $user->name])
                             @endunless
                         </td>
                     </tr>

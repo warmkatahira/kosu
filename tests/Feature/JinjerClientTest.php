@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Support\Jinjer\JinjerClient;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\FakesJinjer;
 use Tests\TestCase;
@@ -89,5 +90,26 @@ class JinjerClientTest extends TestCase
         $this->assertSame('山田 太郎', $employees[0]->name);
         $this->assertTrue($employees[2]->isRetired);
         $this->assertFalse($employees[0]->isRetired);
+    }
+
+    public function test_retries_with_new_token_when_cached_token_is_rejected(): void
+    {
+        // キャッシュに残っていた古いトークンは、ジンジャーが 403（E403AT0003）で弾く
+        Cache::put('jinjer.access_token', 'expired-token');
+
+        Http::preventStrayRequests();
+        Http::fake(function ($request) {
+            return match (true) {
+                str_contains($request->url(), '/v2/token') => Http::response(['results' => 'success', 'data' => ['access_token' => 'new-token']]),
+                $request->hasHeader('Authorization', 'Bearer expired-token') => Http::response([
+                    'results' => 'failure',
+                    'errors' => [['code' => 'E403AT0003', 'reason' => 'Invalid access token.']],
+                ], 403),
+                default => Http::response(['results' => 'success', 'data' => []]),
+            };
+        });
+
+        $this->assertNull(app(JinjerClient::class)->workingTime('0134', CarbonImmutable::parse('2026-10-12')));
+        $this->assertSame('new-token', Cache::get('jinjer.access_token'));
     }
 }

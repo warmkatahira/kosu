@@ -24,8 +24,8 @@
                         <span class="text-sm text-gray-500">{{ $tab->customers->count() }} 件</span>
                     </div>
                     <div class="text-sm whitespace-nowrap">
-                        <a href="{{ route('admin.customer-tabs.edit', $tab) }}" class="text-primary hover:underline">編集</a>
-                        @include('admin.partials.delete-button', ['action' => route('admin.customer-tabs.destroy', $tab), 'name' => $tab->name])
+                        @include('partials.edit-button', ['href' => route('admin.customer-tabs.edit', $tab)])
+                        @include('partials.delete-button', ['action' => route('admin.customer-tabs.destroy', $tab), 'name' => $tab->name])
                     </div>
                 </div>
                 @if ($tab->customers->isNotEmpty())

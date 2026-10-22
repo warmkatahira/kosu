@@ -6,13 +6,15 @@
     @include('admin.partials.page-header', [
         'title' => '従業員マスタ',
         'subtitle' => $base->name.' の従業員です。工数入力の画面にこの順で並びます。',
-        'actions' => '<a href="'.route('admin.employees.import').'" class="bg-teal hover:bg-teal-dark text-white text-sm px-4 py-2 rounded-md">ジンジャーから取り込む</a>'
+        // ジンジャーのロゴは白地で見えるように、白いボタンにする
+        'actions' => '<a href="'.route('admin.employees.import').'" class="touch-button inline-flex items-center gap-2 bg-white hover:bg-gray-50 text-primary text-sm font-bold pl-3 pr-4 py-1.5 rounded-md ring-1 ring-black/10 shadow-sm hover:shadow-md transition">'
+            .'<img src="/images/jinjer.png" alt="ジンジャー" class="h-7 w-auto">から取り込む</a>'
             .'<a href="'.route('admin.employees.create').'" class="bg-primary hover:bg-primary-dark text-white text-sm px-4 py-2 rounded-md">＋ 新規従業員</a>',
     ])
 
     <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 overflow-x-auto">
         <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-left">
+            <thead class="bg-primary text-white text-left">
                 <tr>
                     <th class="px-4 py-3 whitespace-nowrap">表示順</th>
                     <th class="px-4 py-3">氏名</th>
@@ -29,8 +31,8 @@
                         <td class="px-4 py-3 tabular-nums">{{ $employee->jinjer_employee_id }}</td>
                         <td class="px-4 py-3">@include('admin.partials.status-badge', ['active' => $employee->is_active])</td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <a href="{{ route('admin.employees.edit', $employee) }}" class="text-primary hover:underline">編集</a>
-                            @include('admin.partials.delete-button', ['action' => route('admin.employees.destroy', $employee), 'name' => $employee->name])
+                            @include('partials.edit-button', ['href' => route('admin.employees.edit', $employee)])
+                            @include('partials.delete-button', ['action' => route('admin.employees.destroy', $employee), 'name' => $employee->name])
                         </td>
                     </tr>
                 @empty

@@ -39,7 +39,10 @@ class InputController extends Controller
             ->get()
             ->keyBy('employee_id');
 
-        return view('input.index', compact('base', 'date', 'employees', 'records'));
+        // 未入力の人を上、確定済みの人を下に分けて出す（並び順はそれぞれの中で保つ）
+        [$confirmedEmployees, $pendingEmployees] = $employees->partition(fn (Employee $employee) => $records->has($employee->id));
+
+        return view('input.index', compact('base', 'date', 'employees', 'records', 'pendingEmployees', 'confirmedEmployees'));
     }
 
     /**

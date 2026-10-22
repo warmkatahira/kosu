@@ -53,4 +53,31 @@ class WorkRecordTest extends TestCase
         $this->assertModelMissing($mine);
         $this->assertModelExists($others);
     }
+
+    public function test_records_can_be_narrowed_to_a_day(): void
+    {
+        $base = Base::factory()->create();
+        $manager = User::factory()->baseManager()->for($base)->create();
+        $customer = Customer::factory()->for($base)->create();
+
+        foreach (['2026-10-01' => '1日の人', '2026-10-02' => '2日の人'] as $date => $name) {
+            WorkRecord::factory()->for(Employee::factory()->for($base)->create(['name' => $name]))
+                ->create(['base_id' => $base->id, 'work_date' => $date])
+                ->details()->create(['customer_id' => $customer->id, 'minutes' => 480]);
+        }
+
+        $this->actingAs($manager)
+            ->get(route('workRecords.index', ['month' => '2026-10', 'day' => 2]))
+            ->assertOk()
+            ->assertSee('10/2（')
+            ->assertDontSee('10/1（')
+            ->assertSee('8:00'); // 荷主別の合計も2日ぶんだけ
+
+        $csv = $this->actingAs($manager)
+            ->get(route('workRecords.export', ['month' => '2026-10', 'day' => 2]))
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertSame(2, substr_count($csv, "\n")); // ヘッダー＋1行
+    }
 }

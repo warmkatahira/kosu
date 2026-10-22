@@ -30,6 +30,9 @@ class JinjerClient
     /** 従業員一覧を読みにいくページ数の上限（1ページ10人。止まらなくなるのを防ぐため） */
     private const MAX_EMPLOYEE_PAGES = 200;
 
+    /** トークンが無効・期限切れのときのエラーコード（403 で返ってくる。例: E403AT0003） */
+    private const TOKEN_ERROR_CODE_PREFIX = 'E403AT';
+
     /** 打刻の種類（stamps[].stamp_type.id） */
     private const STAMP_BREAK_START = '5';
 
@@ -159,7 +162,7 @@ class JinjerClient
     }
 
     /**
-     * GETして data を返す。トークン切れ（401）のときは取り直して1回だけやり直す。
+     * GETして data を返す。トークン切れのときは取り直して1回だけやり直す。
      *
      * @param  array<string, string>  $query
      * @return array<int|string, mixed>
@@ -170,7 +173,7 @@ class JinjerClient
     {
         $response = $this->request($path, $query, $this->token());
 
-        if ($response->status() === 401) {
+        if ($this->isTokenRejected($response)) {
             Cache::forget(self::TOKEN_CACHE_KEY);
             $response = $this->request($path, $query, $this->token());
         }
@@ -180,6 +183,21 @@ class JinjerClient
         }
 
         return $response->json('data') ?? [];
+    }
+
+    /**
+     * キャッシュしたトークンが使えなくなったか。
+     * ジンジャーは期限切れ・無効なトークンを 401 ではなく 403（E403AT〜）で返す。
+     */
+    private function isTokenRejected(Response $response): bool
+    {
+        if ($response->status() === 401) {
+            return true;
+        }
+
+        return $response->status() === 403
+            && collect($response->json('errors') ?? [])
+                ->contains(fn ($error) => str_starts_with((string) ($error['code'] ?? ''), self::TOKEN_ERROR_CODE_PREFIX));
     }
 
     /**

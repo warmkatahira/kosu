@@ -14,7 +14,7 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * 工数実績の確認（拠点責任者・管理者）。月ごとの一覧・荷主別の集計・CSV出力・確定の取消。
+ * 工数実績の確認（拠点責任者・管理者）。月ごと（日でも絞り込める）の一覧・荷主別の集計・CSV出力・確定の取消。
  * 修正は工数入力の画面（input.show）で行う。
  */
 class WorkRecordController extends Controller
@@ -22,9 +22,9 @@ class WorkRecordController extends Controller
     public function index(Request $request): View
     {
         $base = $request->attributes->get('currentBase');
-        [$month, $employeeId] = $this->filters($request);
+        [$month, $day, $employeeId] = $this->filters($request);
 
-        $records = $this->recordsQuery($base, $month, $employeeId)
+        $records = $this->recordsQuery($base, $month, $day, $employeeId)
             ->with(['employee', 'confirmedBy', 'details.customer'])
             ->orderByDesc('work_date')
             ->orderBy('employee_id')
@@ -33,7 +33,7 @@ class WorkRecordController extends Controller
 
         // 荷主別の合計（その月・絞り込み条件に合う実績すべて）
         $customerTotals = WorkRecordDetail::query()
-            ->whereIn('work_record_id', $this->recordsQuery($base, $month, $employeeId)->select('id'))
+            ->whereIn('work_record_id', $this->recordsQuery($base, $month, $day, $employeeId)->select('id'))
             ->with('customer')
             ->selectRaw('customer_id, SUM(minutes) as total_minutes')
             ->groupBy('customer_id')
@@ -42,22 +42,22 @@ class WorkRecordController extends Controller
 
         $employees = $base->employees()->ordered()->get();
 
-        return view('work_records.index', compact('base', 'month', 'employeeId', 'records', 'customerTotals', 'employees'));
+        return view('work_records.index', compact('base', 'month', 'day', 'employeeId', 'records', 'customerTotals', 'employees'));
     }
 
     /** 内訳1行＝1レコードのCSV（Excel対応のBOM付きUTF-8） */
     public function export(Request $request): StreamedResponse
     {
         $base = $request->attributes->get('currentBase');
-        [$month, $employeeId] = $this->filters($request);
+        [$month, $day, $employeeId] = $this->filters($request);
 
-        $records = $this->recordsQuery($base, $month, $employeeId)
+        $records = $this->recordsQuery($base, $month, $day, $employeeId)
             ->with(['employee', 'details.customer'])
             ->orderBy('work_date')
             ->orderBy('employee_id')
             ->get();
 
-        $filename = "kosu_{$month->format('Ym')}.csv";
+        $filename = 'kosu_'.($day?->format('Ymd') ?? $month->format('Ym')).'.csv';
 
         return response()->streamDownload(function () use ($records) {
             $out = fopen('php://output', 'w');
@@ -94,30 +94,40 @@ class WorkRecordController extends Controller
     }
 
     /**
-     * 絞り込み条件（月は省略時に今月）。
+     * 絞り込み条件（月は省略時に今月）。日を指定したときは、その月のその日だけにする。
      *
-     * @return array{0: CarbonImmutable, 1: int|null}
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable|null, 2: int|null}
      */
     private function filters(Request $request): array
     {
         $validated = $request->validate([
             'month' => ['nullable', 'date_format:Y-m'],
+            'day' => ['nullable', 'integer', 'between:1,31'],
             'employee_id' => ['nullable', 'integer'],
-        ], [], ['month' => '対象月', 'employee_id' => '従業員']);
+        ], [], ['month' => '対象月', 'day' => '日', 'employee_id' => '従業員']);
 
         $month = isset($validated['month'])
             ? CarbonImmutable::createFromFormat('Y-m', $validated['month'])->startOfMonth()
             : CarbonImmutable::today()->startOfMonth();
 
-        return [$month, isset($validated['employee_id']) ? (int) $validated['employee_id'] : null];
+        // 31日の無い月で31日を指定されたときなどは、月の最終日に合わせる
+        $day = isset($validated['day'])
+            ? $month->setDay(min((int) $validated['day'], $month->daysInMonth))
+            : null;
+
+        return [$month, $day, isset($validated['employee_id']) ? (int) $validated['employee_id'] : null];
     }
 
     /** @return Builder<WorkRecord> */
-    private function recordsQuery(Base $base, CarbonImmutable $month, ?int $employeeId): Builder
+    private function recordsQuery(Base $base, CarbonImmutable $month, ?CarbonImmutable $day, ?int $employeeId): Builder
     {
         return WorkRecord::query()
             ->where('base_id', $base->id)
-            ->whereBetween('work_date', [$month->toDateString(), $month->endOfMonth()->toDateString()])
+            ->when(
+                $day,
+                fn (Builder $q) => $q->whereDate('work_date', $day),
+                fn (Builder $q) => $q->whereBetween('work_date', [$month->toDateString(), $month->endOfMonth()->toDateString()]),
+            )
             ->when($employeeId, fn (Builder $q) => $q->where('employee_id', $employeeId));
     }
 }

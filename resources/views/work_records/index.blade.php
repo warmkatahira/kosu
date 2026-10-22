@@ -13,6 +13,13 @@
                 <label for="month" class="sr-only">対象月</label>
                 <input id="month" name="month" type="month" value="{{ $month->format('Y-m') }}"
                        class="rounded-md border border-gray-300 bg-white px-3 py-2">
+                <label for="day" class="sr-only">日</label>
+                <select id="day" name="day" class="rounded-md border border-gray-300 bg-white px-3 py-2">
+                    <option value="">全日</option>
+                    @foreach (range(1, $month->daysInMonth) as $dayOfMonth)
+                        <option value="{{ $dayOfMonth }}" @selected($day?->day === $dayOfMonth)>{{ $month->setDay($dayOfMonth)->isoFormat('D日（ddd）') }}</option>
+                    @endforeach
+                </select>
                 <label for="employee_id" class="sr-only">従業員</label>
                 <select id="employee_id" name="employee_id" class="rounded-md border border-gray-300 bg-white px-3 py-2">
                     <option value="">全従業員</option>
@@ -22,14 +29,14 @@
                 </select>
                 <noscript><button class="px-3 py-2 rounded-md bg-primary text-white text-sm">表示</button></noscript>
             </form>
-            <a href="{{ route('workRecords.export', request()->only('month', 'employee_id')) }}"
+            <a href="{{ route('workRecords.export', request()->only('month', 'day', 'employee_id')) }}"
                class="bg-teal hover:bg-teal-dark text-white text-sm px-4 py-2 rounded-md">CSVダウンロード</a>
         </div>
     </div>
 
     {{-- 荷主別の合計 --}}
     <section class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-5 mb-6">
-        <h2 class="text-sm font-bold text-gray-600 mb-3">荷主別の合計（{{ $month->format('Y年n月') }}）</h2>
+        <h2 class="text-sm font-bold text-gray-600 mb-3">荷主別の合計（{{ $day ? $day->isoFormat('YYYY年M月D日（ddd）') : $month->format('Y年n月') }}）</h2>
         @if ($customerTotals->isEmpty())
             <p class="text-sm text-gray-400">この月の実績はまだありません。</p>
         @else
@@ -55,12 +62,12 @@
     {{-- 日ごとの実績 --}}
     <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 overflow-x-auto">
         <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-left">
+            <thead class="bg-primary text-white text-left">
                 <tr>
                     <th class="px-4 py-3 whitespace-nowrap">勤務日</th>
                     <th class="px-4 py-3 whitespace-nowrap">従業員</th>
                     <th class="px-4 py-3 whitespace-nowrap">稼働</th>
-                    <th class="px-4 py-3">内訳</th>
+                    <th class="px-4 py-3 whitespace-nowrap">荷主数</th>
                     <th class="px-4 py-3 whitespace-nowrap">確定</th>
                     <th class="px-4 py-3 text-right whitespace-nowrap">操作</th>
                 </tr>
@@ -74,28 +81,27 @@
                             {{ Minutes::japanese($record->working_minutes) }}
                             <span class="block text-xs text-gray-400">{{ $record->attended_at->format('H:i') }}〜{{ $record->left_at->format('H:i') }}</span>
                         </td>
-                        <td class="px-4 py-3">
-                            <div class="flex flex-wrap gap-1.5">
-                                @foreach ($record->details as $detail)
-                                    <span class="inline-flex gap-1 rounded-full bg-paper px-2.5 py-0.5 text-xs">
-                                        {{ $detail->customer->name }}
-                                        <span class="font-bold tabular-nums">{{ Minutes::format($detail->minutes) }}</span>
-                                    </span>
-                                @endforeach
-                            </div>
+                        {{-- 内訳を全部並べると行が崩れるので、割り振った荷主の数だけ出す（中身は「修正」で見られる） --}}
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-0.5 text-xs"
+                                  title="{{ $record->details->map(fn ($detail) => $detail->customer->name.' '.Minutes::format($detail->minutes))->join('、') }}">
+                                <span class="font-bold tabular-nums">{{ $record->details->count() }}</span>社
+                            </span>
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap text-xs text-gray-500">
                             {{ $record->confirmed_at->format('n/j H:i') }}
                             <span class="block">{{ $record->confirmedBy?->name }}</span>
                         </td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <a href="{{ route('input.show', ['employee' => $record->employee, 'date' => $record->work_date->toDateString()]) }}"
-                               class="text-primary hover:underline">修正</a>
-                            <form method="POST" action="{{ route('workRecords.destroy', $record) }}" class="inline"
-                                  onsubmit="return confirm('{{ $record->employee->name }} さんの {{ $record->work_date->format('n/j') }} の工数を取り消しますか？')">
-                                @csrf @method('DELETE')
-                                <button class="text-red-500 hover:underline ml-2">取消</button>
-                            </form>
+                            @include('partials.edit-button', [
+                                'href' => route('input.show', ['employee' => $record->employee, 'date' => $record->work_date->toDateString()]),
+                                'label' => '修正',
+                            ])
+                            @include('partials.delete-button', [
+                                'action' => route('workRecords.destroy', $record),
+                                'confirm' => "{$record->employee->name} さんの {$record->work_date->format('n/j')} の工数を取り消しますか？",
+                                'label' => '取消',
+                            ])
                         </td>
                     </tr>
                 @empty

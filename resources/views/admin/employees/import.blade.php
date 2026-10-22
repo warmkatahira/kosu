@@ -32,7 +32,7 @@
 
             <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 overflow-x-auto mb-4">
                 <table class="w-full text-sm">
-                    <thead class="bg-gray-50 text-gray-500 text-left">
+                    <thead class="bg-primary text-white text-left">
                         <tr>
                             <th class="px-4 py-3 w-10"><span class="sr-only">選択</span></th>
                             <th class="px-4 py-3 whitespace-nowrap">ジンジャー従業員ID</th>

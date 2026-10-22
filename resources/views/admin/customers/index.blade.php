@@ -45,7 +45,7 @@
 
     <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 overflow-x-auto">
         <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-left">
+            <thead class="bg-primary text-white text-left">
                 <tr>
                     <th class="px-4 py-3 whitespace-nowrap">表示順</th>
                     <th class="px-4 py-3 whitespace-nowrap">ID</th>
@@ -72,8 +72,8 @@
                         </td>
                         <td class="px-4 py-3">@include('admin.partials.status-badge', ['active' => $customer->is_active])</td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <a href="{{ route('admin.customers.edit', $customer) }}" class="text-primary hover:underline">編集</a>
-                            @include('admin.partials.delete-button', ['action' => route('admin.customers.destroy', $customer), 'name' => $customer->name])
+                            @include('partials.edit-button', ['href' => route('admin.customers.edit', $customer)])
+                            @include('partials.delete-button', ['action' => route('admin.customers.destroy', $customer), 'name' => $customer->name])
                         </td>
                     </tr>
                 @empty
