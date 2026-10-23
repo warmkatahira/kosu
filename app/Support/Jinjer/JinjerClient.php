@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Http;
  * 1. GET /v2/token に X-API-KEY / X-SECRET-KEY を付けてアクセストークンを取る（data.access_token）。
  *    トークンはしばらく使い回せるのでキャッシュしておく。
  * 2. GET /v2/employees/attendances?month=YYYY-MM&employee-ids=XXXX で、その月の打刻実績を取る。
- *    日付だけで取る指定は無いので、月で取ってから該当日を探す。
+ *    日付だけで取る指定は無いので、月で取ってから該当日を探す（夜間の打刻取り込みは月ぶんをまとめて使う）。
  *
  * ジンジャーの打刻実績には「労働時間」の項目が無いため、出勤・退勤・休憩の打刻から計算する。
  * 3. GET /v1/employees?page=N で従業員の一覧を取る（1ページ10人。空のページが返るまで続ける）。
@@ -52,16 +52,48 @@ class JinjerClient
      */
     public function workingTime(string $jinjerEmployeeId, CarbonImmutable $date): ?WorkingTime
     {
+        return $this->monthlyWorkingTimes($jinjerEmployeeId, $date)[$date->toDateString()] ?? null;
+    }
+
+    /**
+     * 従業員のその月の稼働時間（日付ごと）。
+     * 打刻が無い・欠勤・まだ退勤していない日は入らない。
+     *
+     * @return array<string, WorkingTime> "Y-m-d" => 稼働時間
+     *
+     * @throws JinjerException
+     */
+    public function monthlyWorkingTimes(string $jinjerEmployeeId, CarbonImmutable $month): array
+    {
         $data = $this->get('/v2/employees/attendances', [
-            'month' => $date->format('Y-m'),
+            'month' => $month->format('Y-m'),
             'employee-ids' => $jinjerEmployeeId,
         ]);
 
-        $attendance = collect($data)
+        $attendances = collect($data)
             ->firstWhere('employee_id', $jinjerEmployeeId)['attendances'] ?? [];
-        $attendance = collect($attendance)->firstWhere('date', $date->toDateString());
 
-        if (! $attendance || ($attendance['is_absent'] ?? false)
+        $workingTimes = [];
+
+        foreach ($attendances as $attendance) {
+            $workingTime = $this->toWorkingTime($attendance);
+
+            if ($workingTime && ! empty($attendance['date'])) {
+                $workingTimes[$attendance['date']] = $workingTime;
+            }
+        }
+
+        return $workingTimes;
+    }
+
+    /**
+     * 1日ぶんの打刻実績から稼働時間を出す。欠勤・出勤か退勤の打刻が無い日は null。
+     *
+     * @param  array<string, mixed>  $attendance
+     */
+    private function toWorkingTime(array $attendance): ?WorkingTime
+    {
+        if (($attendance['is_absent'] ?? false)
             || empty($attendance['attended_at']) || empty($attendance['left_at'])) {
             return null;
         }
@@ -75,6 +107,7 @@ class JinjerClient
             leftAt: $leftAt,
             breakMinutes: $breakMinutes,
             workingMinutes: max(0, (int) $attendedAt->diffInMinutes($leftAt) - $breakMinutes),
+            storeId: isset($attendance['store']['id']) ? (string) $attendance['store']['id'] : null,
         );
     }
 

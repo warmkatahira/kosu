@@ -13,18 +13,39 @@ use Illuminate\View\View;
 
 /**
  * ユーザーマスタ（管理者のみ。ユーザー登録は管理者だけができる）。
+ * 一覧は、氏名・ログインID（部分一致）・権限・所属拠点・状態で絞り込める。
  */
 class UserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $users = User::with('base')
-            ->orderByRaw("FIELD(role, 'admin', 'base_manager', 'general')")
+        $filters = $request->validate([
+            'keyword' => ['nullable', 'string', 'max:100'],
+            'role' => ['nullable', Rule::in(array_keys(User::ROLE_LABELS))],
+            // 拠点ID（その拠点を見られる人＝所属拠点か、ほかに見られる拠点）、または none（所属拠点なし）
+            'base_id' => ['nullable', 'string', 'max:20'],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
+        ]);
+
+        $users = User::with(['base', 'additionalBases' => fn ($q) => $q->ordered()])
+            ->when($filters['keyword'] ?? null, fn ($q, string $keyword) => $q->where(
+                fn ($q) => $q->whereLike('name', "%{$keyword}%")->orWhereLike('login_id', "%{$keyword}%"),
+            ))
+            ->when($filters['role'] ?? null, fn ($q, string $role) => $q->where('role', $role))
+            ->when($filters['base_id'] ?? null, fn ($q, string $baseId) => $baseId === 'none'
+                ? $q->whereNull('base_id')
+                : $q->where(fn ($q) => $q->where('base_id', (int) $baseId)
+                    ->orWhereHas('additionalBases', fn ($q) => $q->whereKey((int) $baseId))))
+            ->when($filters['status'] ?? null, fn ($q, string $status) => $q->where('is_active', $status === 'active'))
+            ->orderByRaw("FIELD(role, 'admin', 'base_manager', 'general', 'tablet')")
             ->orderBy('base_id')
             ->orderBy('id')
             ->get();
 
-        return view('admin.users.index', compact('users'));
+        $bases = Base::ordered()->get();
+        $isFiltered = collect($filters)->filter()->isNotEmpty();
+
+        return view('admin.users.index', compact('users', 'bases', 'filters', 'isFiltered'));
     }
 
     public function create(): View
@@ -32,12 +53,16 @@ class UserController extends Controller
         return view('admin.users.form', [
             'user' => new User(['role' => User::ROLE_GENERAL, 'is_active' => true]),
             'bases' => Base::ordered()->get(),
+            'additionalBaseIds' => [],
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        User::create($this->validateData($request));
+        [$data, $additionalBaseIds] = $this->validateData($request);
+
+        $user = User::create($data);
+        $user->additionalBases()->sync($additionalBaseIds);
 
         return redirect()->route('admin.users.index')->with('status', 'ユーザーを登録しました。');
     }
@@ -47,12 +72,13 @@ class UserController extends Controller
         return view('admin.users.form', [
             'user' => $user,
             'bases' => Base::ordered()->get(),
+            'additionalBaseIds' => $user->additionalBases()->pluck('bases.id')->all(),
         ]);
     }
 
     public function update(Request $request, User $user): RedirectResponse
     {
-        $data = $this->validateData($request, $user);
+        [$data, $additionalBaseIds] = $this->validateData($request, $user);
 
         // 自分を管理者から外したり無効にしたりすると、誰もユーザー管理を開けなくなることがある
         if ($user->is($request->user()) && ($data['role'] !== User::ROLE_ADMIN || ! $data['is_active'])) {
@@ -60,6 +86,7 @@ class UserController extends Controller
         }
 
         $user->update($data);
+        $user->additionalBases()->sync($additionalBaseIds);
 
         return redirect()->route('admin.users.index')->with('status', 'ユーザーを更新しました。');
     }
@@ -77,26 +104,32 @@ class UserController extends Controller
 
     /**
      * パスワードは新規では必須、編集では入力したときだけ変える。
-     * 管理者以外は所属拠点が必須（その拠点の荷主・従業員だけを扱うため）。
+     * 所属拠点は全員必須（管理者も「所属拠点なし＝全拠点」にはしない）。
+     * ほかに見られる拠点は複数選べる（所属拠点と同じものは外す）。
      *
-     * @return array<string, mixed>
+     * @return array{0: array<string, mixed>, 1: array<int, int>} [ユーザーの値, ほかに見られる拠点のID]
      */
     private function validateData(Request $request, ?User $user = null): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'login_id' => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique('users', 'login_id')->ignore($user?->id)],
+            // 半角英数字だけ（:ascii を付けないと、ひらがなや漢字・全角英数字も通ってしまう）
+            'login_id' => ['required', 'string', 'max:50', 'alpha_num:ascii', Rule::unique('users', 'login_id')->ignore($user?->id)],
             'role' => ['required', Rule::in(array_keys(User::ROLE_LABELS))],
-            'base_id' => [
-                Rule::requiredIf($request->input('role') !== User::ROLE_ADMIN),
-                'nullable', 'integer', 'exists:bases,id',
-            ],
-            'password' => [$user ? 'nullable' : 'required', 'confirmed', Password::min(8)],
-        ], [], [
+            'base_id' => ['required', 'integer', 'exists:bases,id'],
+            'additional_base_ids' => ['nullable', 'array'],
+            'additional_base_ids.*' => ['integer', 'exists:bases,id'],
+            // 半角英数字だけで8文字以上
+            'password' => [$user ? 'nullable' : 'required', 'confirmed', 'regex:/\A[A-Za-z0-9]+\z/', Password::min(8)],
+        ], [
+            'login_id.alpha_num' => 'ログインIDは半角英数字で入力してください。',
+            'password.regex' => 'パスワードは半角英数字で入力してください。',
+        ], [
             'name' => '氏名',
             'login_id' => 'ログインID',
             'role' => '権限',
             'base_id' => '所属拠点',
+            'additional_base_ids.*' => 'ほかに見られる拠点',
             'password' => 'パスワード',
         ]);
 
@@ -104,6 +137,17 @@ class UserController extends Controller
             unset($data['password']);
         }
 
-        return $data + ['is_active' => $request->boolean('is_active')];
+        $additionalBaseIds = collect($data['additional_base_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->reject(fn (int $id) => $id === (int) $data['base_id'])
+            ->unique()
+            ->values()
+            ->all();
+        unset($data['additional_base_ids']);
+
+        return [$data + [
+            'is_active' => $request->boolean('is_active'),
+            'can_view_analysis' => $request->boolean('can_view_analysis'),
+        ], $additionalBaseIds];
     }
 }

@@ -29,7 +29,7 @@ class EmployeeController extends Controller
         $base = $this->currentBase($request);
 
         return view('admin.employees.form', [
-            'employee' => new Employee(['base_id' => $base->id, 'is_active' => true]),
+            'employee' => new Employee(['base_id' => $base->id, 'is_active' => true, 'requires_work_input' => true]),
             'bases' => Base::ordered()->get(),
         ]);
     }
@@ -79,12 +79,10 @@ class EmployeeController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'jinjer_employee_id' => ['required', 'string', 'max:50', Rule::unique('employees', 'jinjer_employee_id')->ignore($employee?->id)],
-            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'base_id' => ['nullable', 'integer', 'exists:bases,id'],
         ], [], [
             'name' => '氏名',
             'jinjer_employee_id' => 'ジンジャー従業員ID',
-            'sort_order' => '表示順',
             'base_id' => '所属拠点',
         ]);
 
@@ -95,8 +93,8 @@ class EmployeeController extends Controller
 
         return [
             ...$data,
-            'sort_order' => (int) ($data['sort_order'] ?? 0),
             'is_active' => $request->boolean('is_active'),
+            'requires_work_input' => $request->boolean('requires_work_input'),
         ];
     }
 

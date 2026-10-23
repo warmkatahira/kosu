@@ -102,7 +102,7 @@ class BaseScopeTest extends TestCase
     {
         $this->actingAs($this->manager)
             ->post(route('currentBase.update'), ['base_id' => $this->otherBase->id])
-            ->assertForbidden();
+            ->assertSessionHasErrors('base_id');
 
         $this->assertSame($this->myBase->id, $this->manager->currentBase()->id);
     }

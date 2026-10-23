@@ -41,7 +41,14 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role' => User::ROLE_ADMIN,
-            'base_id' => null,
+        ]);
+    }
+
+    /** 拠点のタブレット */
+    public function tablet(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_TABLET,
         ]);
     }
 

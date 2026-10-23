@@ -13,6 +13,7 @@
             <thead class="bg-primary text-white text-left">
                 <tr>
                     <th class="px-4 py-3">拠点名</th>
+                    <th class="px-4 py-3 whitespace-nowrap">勤務地ID</th>
                     <th class="px-4 py-3 whitespace-nowrap">ユーザー</th>
                     <th class="px-4 py-3 whitespace-nowrap">荷主</th>
                     <th class="px-4 py-3 whitespace-nowrap">従業員</th>
@@ -25,6 +26,7 @@
                 @forelse ($bases as $base)
                     <tr class="hover:bg-primary-light transition-colors">
                         <td class="px-4 py-3 font-medium">{{ $base->name }}</td>
+                        <td class="px-4 py-3 tabular-nums {{ $base->jinjer_store_id ? '' : 'text-gray-300' }}">{{ $base->jinjer_store_id ?? '—' }}</td>
                         <td class="px-4 py-3 tabular-nums">{{ $base->users_count }}</td>
                         <td class="px-4 py-3 tabular-nums">{{ $base->customers_count }}</td>
                         <td class="px-4 py-3 tabular-nums">{{ $base->employees_count }}</td>
@@ -36,7 +38,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="px-4 py-10 text-center text-gray-400">拠点がまだありません。</td></tr>
+                    <tr><td colspan="8" class="px-4 py-10 text-center text-gray-400">拠点がまだありません。</td></tr>
                 @endforelse
             </tbody>
         </table>

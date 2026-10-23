@@ -11,8 +11,7 @@
         @csrf
         @if ($customer->exists) @method('PUT') @endif
 
-        @include('admin.partials.field', ['name' => 'name', 'label' => '荷主名', 'value' => old('name', $customer->name), 'required' => true])
-        @include('admin.partials.field', ['name' => 'sort_order', 'label' => '表示順', 'type' => 'number', 'value' => old('sort_order', $customer->sort_order ?? 0), 'attrs' => 'min="0" max="9999"', 'hint' => '工数入力の画面で、小さいほど先に表示します。'])
+        @include('admin.partials.field', ['name' => 'name', 'label' => '荷主名', 'value' => old('name', $customer->name), 'required' => true, 'hint' => $customer->exists ? '並び順は、荷主マスタの一覧でドラッグして変えられます。' : '新しい荷主は最後に並びます。並び順は、荷主マスタの一覧でドラッグして変えられます。'])
 
         <fieldset>
             <legend class="block text-sm font-medium text-gray-700 mb-1">タブ</legend>

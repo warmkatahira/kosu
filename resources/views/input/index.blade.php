@@ -5,7 +5,7 @@
 @section('content')
     <div class="mb-4">
         <h1 class="text-xl md:text-2xl font-bold text-primary">工数入力</h1>
-        <p class="text-sm text-gray-500 mt-1">自分の名前を押してください。ジンジャーから稼働時間を取得します。</p>
+        <p class="text-sm text-gray-500 mt-1">自分の名前を押してください。勤怠管理システムから稼働時間を取得します。</p>
     </div>
 
     {{--

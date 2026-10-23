@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Validator;
  * 列: ID, 荷主名, 表示順, 有効（1/0）
  * 取り込みは ID で突合する。ID が入っている行は更新、空の行は新規追加。
  * 1行でもエラーがあれば何も取り込まない（途中まで入って中途半端になるのを避ける）。
+ * 荷主名は同じ拠点で重複できない。取り込んだあとの状態で、ファイルの中どうし・既にある荷主と重ならないかを見る。
  * Excel で保存し直すと Shift_JIS になることがあるので、UTF-8 でなければ変換して読む。
  */
 class CustomerCsv
@@ -54,7 +55,8 @@ class CustomerCsv
             return ['created' => 0, 'updated' => 0, 'errors' => ['1行目は「'.implode(',', self::HEADER).'」にしてください（CSVダウンロードした形のまま使ってください）。']];
         }
 
-        $existingIds = $base->customers()->pluck('id')->all();
+        $existingNames = $base->customers()->pluck('name', 'id')->all();
+        $existingIds = array_keys($existingNames);
 
         foreach (array_slice($rows, 1) as $index => $row) {
             $line = $index + 2;
@@ -89,7 +91,11 @@ class CustomerCsv
                 continue;
             }
 
-            $parsed[] = ['id' => $id === '' ? null : (int) $id, ...$data, 'sort_order' => (int) $data['sort_order']];
+            $parsed[] = ['line' => $line, 'id' => $id === '' ? null : (int) $id, ...$data, 'sort_order' => (int) $data['sort_order']];
+        }
+
+        if (! $errors) {
+            $errors = self::duplicateNameErrors($parsed, $existingNames);
         }
 
         if ($errors) {
@@ -99,10 +105,18 @@ class CustomerCsv
         $created = 0;
         $updated = 0;
 
-        DB::transaction(function () use ($parsed, $base, &$created, &$updated) {
+        DB::transaction(function () use ($parsed, $base, $existingNames, &$created, &$updated) {
+            // 名前を入れ替える取り込み（A→B と B→A など）でも途中で重複にならないよう、
+            // 名前が変わる荷主はいったん仮の名前にしておく
+            foreach ($parsed as $data) {
+                if ($data['id'] && $existingNames[$data['id']] !== $data['name']) {
+                    $base->customers()->whereKey($data['id'])->update(['name' => "（名前変更中）{$data['id']}"]);
+                }
+            }
+
             foreach ($parsed as $data) {
                 $id = $data['id'];
-                unset($data['id']);
+                unset($data['id'], $data['line']);
 
                 if ($id) {
                     $base->customers()->whereKey($id)->first()->update($data);
@@ -115,6 +129,39 @@ class CustomerCsv
         });
 
         return ['created' => $created, 'updated' => $updated, 'errors' => []];
+    }
+
+    /**
+     * 取り込んだあとに同じ名前の荷主が2つ以上になる行のエラー。
+     * ファイルに無い既存の荷主は今の名前のまま、ファイルにある荷主はファイルの名前になるものとして数える。
+     *
+     * @param  array<int, array{line: int, id: ?int, name: string}>  $parsed
+     * @param  array<int, string>  $existingNames  荷主ID => 今の名前
+     * @return array<int, string>
+     */
+    private static function duplicateNameErrors(array $parsed, array $existingNames): array
+    {
+        $finalNames = $existingNames;
+        $newNames = [];
+
+        foreach ($parsed as $row) {
+            if ($row['id']) {
+                $finalNames[$row['id']] = $row['name'];
+            } else {
+                $newNames[] = $row['name'];
+            }
+        }
+
+        $counts = array_count_values([...array_values($finalNames), ...$newNames]);
+        $errors = [];
+
+        foreach ($parsed as $row) {
+            if ($counts[$row['name']] > 1) {
+                $errors[] = "{$row['line']}行目：荷主名「{$row['name']}」が重複しています（同じ拠点で同じ名前の荷主は登録できません）。";
+            }
+        }
+
+        return $errors;
     }
 
     /** @return array<int, array<int, string>> */

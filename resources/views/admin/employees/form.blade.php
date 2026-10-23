@@ -13,7 +13,6 @@
 
         @include('admin.partials.field', ['name' => 'name', 'label' => '氏名', 'value' => old('name', $employee->name), 'required' => true])
         @include('admin.partials.field', ['name' => 'jinjer_employee_id', 'label' => 'ジンジャー従業員ID', 'value' => old('jinjer_employee_id', $employee->jinjer_employee_id), 'required' => true, 'hint' => 'ジンジャーの従業員ID（例：0134）。稼働時間の取得に使います。'])
-        @include('admin.partials.field', ['name' => 'sort_order', 'label' => '表示順', 'type' => 'number', 'value' => old('sort_order', $employee->sort_order ?? 0), 'attrs' => 'min="0" max="9999"', 'hint' => '小さいほど先に表示します。'])
 
         {{-- 所属拠点を変えられるのは管理者だけ（異動） --}}
         @if (auth()->user()->isAdmin())
@@ -27,7 +26,10 @@
             </div>
         @endif
 
-        @include('admin.partials.toggle', ['name' => 'is_active', 'label' => '有効にする（オフにすると工数入力に出ません）', 'checked' => old('is_active', $employee->is_active)])
+        <div class="flex flex-col gap-3">
+            @include('admin.partials.toggle', ['name' => 'is_active', 'label' => '有効にする（オフにすると工数入力に出ません）', 'checked' => old('is_active', $employee->is_active)])
+            @include('admin.partials.toggle', ['name' => 'requires_work_input', 'label' => '工数入力が必要（オフにすると工数入力・未入力の一覧に出ません）', 'checked' => old('requires_work_input', $employee->requires_work_input)])
+        </div>
         @include('admin.partials.form-buttons', ['cancel' => route('admin.employees.index')])
     </form>
 @endsection

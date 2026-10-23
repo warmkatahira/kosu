@@ -128,6 +128,22 @@
     }
 }
 
+/*
+ * 読み込み中の表示（ログイン画面と同じ時計）。待っていると分かるよう、針を速く回す。
+ * 表示されるたびに扇形が開くところからやり直す（display: none から出すとアニメーションが最初から動く）。
+ */
+.loading-clock .login-clock__slice {
+    animation-delay: calc(var(--delay, 0s) / 3);
+}
+
+.loading-clock .login-clock__hand--minute {
+    animation-duration: 1.2s;
+}
+
+.loading-clock .login-clock__hand--hour {
+    animation-duration: 14.4s;
+}
+
 .login-blob {
     position: absolute;
     border-radius: 9999px;
@@ -261,4 +277,64 @@
 .tab-button[aria-selected='true'] .tab-count {
     background: rgb(255 255 255 / 0.2);
     color: #fff;
+}
+
+/*
+ * ドラッグで並び替え（resources/js/app.js の data-sortable）。
+ *   - sortable-ghost: 掴んだ項目のコピー。少し浮かせて傾け、ポインターについてくる
+ *   - sortable-placeholder: 元の項目。点線の枠にして、落とすとここに入ることを示す
+ */
+[data-sortable-handle] {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.sortable-ghost {
+    position: fixed;
+    z-index: 60;
+    margin: 0;
+    pointer-events: none;
+    background-color: #fff;
+    border-radius: 0.75rem;
+    box-shadow: 0 20px 40px -12px rgb(0 0 0 / 0.35), 0 0 0 2px var(--color-primary);
+    transform: rotate(1.5deg) scale(1.04);
+    animation: sortable-lift 0.15s ease-out;
+}
+
+/* 表の行は横に長いので、傾きを小さくする */
+table.sortable-ghost {
+    border-radius: 0.25rem;
+    transform: rotate(0.4deg) scale(1.01);
+}
+
+@keyframes sortable-lift {
+    from {
+        transform: none;
+        box-shadow: none;
+    }
+}
+
+.sortable-placeholder {
+    opacity: 0.45;
+    outline: 2px dashed var(--color-primary);
+    outline-offset: -2px;
+    background-color: var(--color-primary-light);
+}
+
+.sortable-placeholder > * {
+    visibility: hidden;
+}
+
+body.sortable-active,
+body.sortable-active * {
+    cursor: grabbing !important;
+    user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sortable-ghost {
+        animation: none;
+        transform: none;
+    }
 }

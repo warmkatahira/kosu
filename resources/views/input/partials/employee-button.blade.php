@@ -1,6 +1,7 @@
 {{-- 工数入力の一覧の従業員ボタン。$record があれば確定済みとして出す --}}
 {{-- 上の色帯と右上のチェックで、確定済みかどうかを遠目でも分かるようにする --}}
 <a href="{{ route('input.show', ['employee' => $employee, 'date' => $date->toDateString()]) }}"
+   data-loading-overlay="勤怠管理システムから稼働時間を取得しています…"
    class="touch-button group relative flex flex-col items-center justify-center gap-3 text-center min-h-36 overflow-hidden rounded-2xl px-4 pt-6 pb-5 ring-1 transition duration-200
           hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.97] active:shadow-sm
           {{ $record

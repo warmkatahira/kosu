@@ -37,9 +37,9 @@
                 </div>
             </dl>
             <ul class="divide-y divide-gray-100">
-                @foreach ($record->details->sortBy(fn ($d) => $customers->search(fn ($c) => $c->id === $d->customer_id)) as $detail)
+                @foreach ($record->details->sortBy(fn ($d) => $d->isSupport() ? PHP_INT_MAX : $customers->search(fn ($c) => $c->id === $d->customer_id)) as $detail)
                     <li class="flex justify-between py-2.5">
-                        <span>{{ $customers->firstWhere('id', $detail->customer_id)?->name ?? '（削除された荷主）' }}</span>
+                        <span>{{ $detail->isSupport() ? $detail->label() : ($customers->firstWhere('id', $detail->customer_id)?->name ?? '（削除された荷主）') }}</span>
                         <span class="font-medium tabular-nums">{{ Minutes::format($detail->minutes) }}</span>
                     </li>
                 @endforeach
@@ -52,7 +52,7 @@
         </div>
     @elseif (! $workingTime)
         <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-6 max-w-xl">
-            <p class="font-medium mb-1">ジンジャーにこの日の退勤の打刻がありません。</p>
+            <p class="font-medium mb-1">勤怠管理システムにこの日の退勤の打刻がありません。</p>
             <p class="text-sm text-gray-500 mb-4">退勤の打刻をしてから、もう一度開いてください。欠勤の日は入力できません。</p>
             <a href="{{ request()->fullUrl() }}" class="touch-button inline-block bg-primary text-white px-5 py-2.5 rounded-lg">もう一度取得する</a>
         </div>
@@ -63,15 +63,20 @@
             {{-- 左：タブと荷主ボタン。押すと時間入力のポップアップが開く --}}
             <section>
                 @include('input.partials.heading')
+                @if ($recordBase->id !== $base->id)
+                    <div class="mb-4 rounded-lg bg-primary-light border border-primary/20 px-4 py-3 text-sm text-primary">
+                        この日の打刻の勤務地は <span class="font-bold">{{ $recordBase->name }}</span> なので、{{ $recordBase->name }} の工数として入力します（荷主も {{ $recordBase->name }} のものです）。
+                    </div>
+                @endif
                 @if ($record && $record->working_minutes !== $workingTime->workingMinutes)
                     <div class="mb-4 rounded-lg bg-accent-light border border-accent/40 px-4 py-3 text-sm">
-                        確定したあとにジンジャーの稼働時間が変わっています（確定時 {{ Minutes::japanese($record->working_minutes) }} → 現在 {{ Minutes::japanese($workingTime->workingMinutes) }}）。
+                        確定したあとに勤怠管理システムの稼働時間が変わっています（確定時 {{ Minutes::japanese($record->working_minutes) }} → 現在 {{ Minutes::japanese($workingTime->workingMinutes) }}）。
                         割り振りを直して確定し直してください。
                     </div>
                 @endif
 
-                @if ($customers->isEmpty())
-                    <div class="bg-white rounded-xl p-10 text-center text-gray-400">{{ $base->name }} に荷主が登録されていません。</div>
+                @if ($customers->isEmpty() && $supportBases->isEmpty())
+                    <div class="bg-white rounded-xl p-10 text-center text-gray-400">{{ $recordBase->name }} に荷主が登録されていません。</div>
                 @else
                     {{-- タブ（「全て」は常に先頭）。荷主の数を添える --}}
                     @php
@@ -81,13 +86,20 @@
                                 'id' => (string) $tab->id,
                                 'name' => $tab->name,
                                 'count' => $tab->customers->pluck('id')->intersect($customerIds)->count(),
-                            ]));
+                            ]))
+                            // 他の拠点への応援は、いちばん右に必ず出す
+                            ->push(['id' => 'support', 'name' => '応援', 'count' => $supportBases->count()]);
                     @endphp
                     <div class="mb-4 rounded-2xl bg-primary-light/60 p-2 ring-1 ring-primary/10">
                         <div class="flex gap-2 overflow-x-auto pb-0.5" role="tablist" aria-label="荷主の絞り込み">
                             @foreach ($tabItems as $item)
                                 <button type="button" role="tab" data-tab="{{ $item['id'] }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}"
                                         class="touch-button tab-button group shrink-0 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-base font-bold transition">
+                                    @if ($item['id'] === 'support')
+                                        <svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-70" aria-hidden="true">
+                                            <path d="M10 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM1.49 15.326a.78.78 0 0 1-.358-.442 3 3 0 0 1 4.308-3.516 6.484 6.484 0 0 0-1.905 3.959c-.023.222-.014.442.025.654a4.97 4.97 0 0 1-2.07-.655ZM16.44 15.98a4.97 4.97 0 0 0 2.07-.654.78.78 0 0 0 .357-.442 3 3 0 0 0-4.308-3.517 6.484 6.484 0 0 1 1.907 3.96 2.32 2.32 0 0 1-.026.654ZM18 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM5.304 16.19a.844.844 0 0 1-.277-.71 5 5 0 0 1 9.947 0 .843.843 0 0 1-.277.71A6.975 6.975 0 0 1 10 18a6.974 6.974 0 0 1-4.696-1.81Z"/>
+                                        </svg>
+                                    @endif
                                     @if ($item['id'] === 'all')
                                         <svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-70" aria-hidden="true">
                                             <path fill-rule="evenodd" d="M4.25 2A2.25 2.25 0 0 0 2 4.25v2.5A2.25 2.25 0 0 0 4.25 9h2.5A2.25 2.25 0 0 0 9 6.75v-2.5A2.25 2.25 0 0 0 6.75 2h-2.5Zm0 9A2.25 2.25 0 0 0 2 13.25v2.5A2.25 2.25 0 0 0 4.25 18h2.5A2.25 2.25 0 0 0 9 15.75v-2.5A2.25 2.25 0 0 0 6.75 11h-2.5Zm9-9A2.25 2.25 0 0 0 11 4.25v2.5A2.25 2.25 0 0 0 13.25 9h2.5A2.25 2.25 0 0 0 18 6.75v-2.5A2.25 2.25 0 0 0 15.75 2h-2.5Zm0 9A2.25 2.25 0 0 0 11 13.25v2.5A2.25 2.25 0 0 0 13.25 18h2.5A2.25 2.25 0 0 0 18 15.75v-2.5A2.25 2.25 0 0 0 15.75 11h-2.5Z" clip-rule="evenodd"/>
@@ -103,10 +115,25 @@
                     <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3" id="customer-buttons">
                         @foreach ($customers as $customer)
                             <button type="button"
+                                    data-key="c:{{ $customer->id }}"
                                     data-customer-id="{{ $customer->id }}"
                                     data-tabs="{{ $tabs->filter(fn ($t) => $t->customers->contains('id', $customer->id))->pluck('id')->join(',') }}"
-                                    class="customer-button touch-button flex flex-col items-start justify-between text-left min-h-24 rounded-xl px-4 py-3 shadow-sm ring-1 transition active:scale-[0.98]">
-                                <span class="font-bold leading-tight break-all">{{ $customer->name }}</span>
+                                    class="customer-button touch-button flex flex-col items-start justify-between text-left min-h-28 rounded-xl px-4 py-3 shadow-sm ring-1 transition active:scale-[0.98]">
+                                <span class="text-lg md:text-xl font-bold leading-snug break-all">{{ $customer->name }}</span>
+                                <span class="customer-minutes mt-2 text-lg font-bold"></span>
+                            </button>
+                        @endforeach
+
+                        {{-- 応援先の拠点（「応援」タブだけに出す） --}}
+                        @foreach ($supportBases as $supportBase)
+                            <button type="button"
+                                    data-key="b:{{ $supportBase->id }}"
+                                    data-tabs="support"
+                                    class="customer-button touch-button hidden flex-col items-start justify-between text-left min-h-28 rounded-xl px-4 py-3 shadow-sm ring-1 transition active:scale-[0.98]">
+                                <span>
+                                    <span class="block text-xs font-bold text-accent">応援</span>
+                                    <span class="text-lg md:text-xl font-bold leading-snug break-all">{{ $supportBase->name }}</span>
+                                </span>
                                 <span class="customer-minutes mt-2 text-lg font-bold"></span>
                             </button>
                         @endforeach
@@ -117,7 +144,7 @@
             </section>
 
             {{-- 右（タブレット縦・スマホでは下）：稼働時間と割り振りの状況、確定 --}}
-            <aside class="lg:sticky lg:top-3 self-start space-y-3">
+            <aside class="lg:sticky lg:top-[4.25rem] self-start space-y-3">
                 <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-3">
                     {{-- ジンジャーの打刻（出勤・退勤・休憩）。稼働時間はここから計算している --}}
                     <dl class="flex justify-around gap-2 rounded-lg bg-paper px-2 py-1.5 mb-2 text-sm">
@@ -162,11 +189,12 @@
                 <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-4">
                     <h2 class="text-sm font-bold text-gray-600 mb-1">割り振り</h2>
                     <ul id="allocation-list" class="divide-y divide-gray-100"></ul>
-                    <p id="allocation-empty" class="text-sm text-gray-400 py-2">荷主を押して時間を入れてください。</p>
+                    <p id="allocation-empty" class="text-sm text-gray-400 py-2">荷主（他の拠点へ行ったときは「応援」の拠点）を押して時間を入れてください。</p>
                 </div>
 
                 {{-- 確定。タブレット縦・スマホでは画面下に固定して、いつでも押せるようにする --}}
                 <form method="POST" action="{{ route('input.store', $employee) }}" id="confirm-form"
+                      data-loading-overlay="確定しています…"
                       class="fixed lg:static inset-x-0 bottom-0 z-20 bg-white/95 lg:bg-transparent backdrop-blur lg:backdrop-blur-none border-t lg:border-0 border-gray-200 p-4 lg:p-0">
                     @csrf
                     <input type="hidden" name="date" value="{{ $date->toDateString() }}">
@@ -225,12 +253,18 @@
         <script>
             (() => {
                 const workingMinutes = @json($workingTime->workingMinutes);
-                const customers = @json($customers->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values());
-                // 荷主ID => 分（Mapは追加した順を保つので、割り振りの一覧は入力した順に並ぶ）
+                // 割り振る先。荷主は c:ID、応援先の拠点は b:ID のキーで区別する
+                const targets = new Map([
+                    ...@json($customers->map(fn ($c) => ['c:'.$c->id, $c->name])->values()),
+                    ...@json($supportBases->map(fn ($b) => ['b:'.$b->id, \App\Models\WorkRecordDetail::supportLabel($b->name)])->values()),
+                ]);
+                // タブごとの荷主の並び（タブID => [荷主ID, ...]）。「全て」は荷主マスタの順（ボタンを置いた順）のまま
+                const tabOrders = @json($tabs->mapWithKeys(fn ($tab) => [$tab->id => $tab->customers->pluck('id')->values()]));
+                // キー => 分（Mapは追加した順を保つので、割り振りの一覧は入力した順に並ぶ）
                 const allocations = new Map(
                     Object.entries(@json((object) $allocations))
-                        .map(([id, minutes]) => [Number(id), Number(minutes)])
-                        .filter(([id, minutes]) => minutes > 0 && customers.some((c) => c.id === id))
+                        .map(([key, minutes]) => [key, Number(minutes)])
+                        .filter(([key, minutes]) => minutes > 0 && targets.has(key))
                 );
 
                 // 「10時間30分」（partials/duration と同じ形）。数字しか入らないのでそのままHTMLにしてよい
@@ -239,7 +273,7 @@
                     + `<span class="text-[0.6em] font-medium ml-0.5">分</span></span>`;
                 const durationText = (minutes) => `${Math.floor(minutes / 60)}時間${String(minutes % 60).padStart(2, '0')}分`;
                 const total = () => [...allocations.values()].reduce((sum, m) => sum + m, 0);
-                const customerName = (id) => customers.find((c) => c.id === id)?.name ?? '';
+                const targetName = (key) => targets.get(key) ?? '';
 
                 // ----- タブ -----
                 const tabButtons = document.querySelectorAll('.tab-button');
@@ -253,12 +287,20 @@
                     });
 
                     let visible = 0;
+                    const order = tabOrders[tab] ?? [];
                     customerButtons.forEach((button) => {
-                        const show = tab === 'all' || button.dataset.tabs.split(',').includes(tab);
+                        // 「全て」は荷主だけ。応援先の拠点は「応援」タブだけに出す
+                        const show = tab === 'all' ? button.dataset.key.startsWith('c:') : button.dataset.tabs.split(',').includes(tab);
                         button.classList.toggle('hidden', ! show);
+                        button.classList.toggle('flex', show);
+                        // タブの中の並びは CSS の order で入れ替える（ボタン自体は動かさない）
+                        button.style.order = tab === 'all' ? '' : order.indexOf(Number(button.dataset.customerId));
                         visible += show ? 1 : 0;
                     });
-                    tabEmpty?.classList.toggle('hidden', visible > 0);
+                    if (tabEmpty) {
+                        tabEmpty.textContent = tab === 'support' ? '応援先にできる拠点がありません。' : 'このタブには荷主がありません。';
+                        tabEmpty.classList.toggle('hidden', visible > 0);
+                    }
 
                     try { sessionStorage.setItem('kosu.tab', tab); } catch (e) {}
                 };
@@ -314,7 +356,7 @@
                     editingId = id;
                     draft = allocations.get(id) || 0;
                     message.textContent = '';
-                    document.getElementById('time-dialog-title').textContent = customerName(id);
+                    document.getElementById('time-dialog-title').textContent = targetName(id);
                     renderDialog();
                     dialog.classList.remove('hidden');
                     dialog.classList.add('flex');
@@ -343,7 +385,7 @@
                     clear: () => setDraft(0),
                 };
 
-                customerButtons.forEach((button) => button.addEventListener('click', () => openDialog(Number(button.dataset.customerId))));
+                customerButtons.forEach((button) => button.addEventListener('click', () => openDialog(button.dataset.key)));
                 dialog.querySelectorAll('[data-add]').forEach((button) => button.addEventListener('click', () => setDraft(draft + Number(button.dataset.add))));
                 dialog.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => actions[button.dataset.action]()));
                 dialog.querySelectorAll('[data-dialog="cancel"]').forEach((button) => button.addEventListener('click', closeDialog));
@@ -385,7 +427,7 @@
 
                     // 荷主ボタン（割り振り済みは色付き）
                     customerButtons.forEach((button) => {
-                        const minutes = allocations.get(Number(button.dataset.customerId)) || 0;
+                        const minutes = allocations.get(button.dataset.key) || 0;
                         const minutesEl = button.querySelector('.customer-minutes');
                         minutesEl.innerHTML = minutes ? durationHtml(minutes) : '';
                         minutesEl.classList.toggle('text-teal-dark', minutes > 0);
@@ -402,14 +444,16 @@
                         const li = document.createElement('li');
                         li.innerHTML = `<button type="button" class="touch-button w-full flex items-center justify-between gap-3 py-2 text-left hover:bg-gray-50 rounded">
                             <span class="break-all"></span><span class="font-bold shrink-0"></span></button>`;
-                        li.querySelector('span').textContent = customerName(id);
+                        li.querySelector('span').textContent = targetName(id);
                         li.querySelector('span:last-child').innerHTML = durationHtml(minutes);
                         li.querySelector('button').addEventListener('click', () => openDialog(id));
                         list.appendChild(li);
 
                         const input = document.createElement('input');
                         input.type = 'hidden';
-                        input.name = `allocations[${id}]`;
+                        // c:12 → allocations[12]（荷主）、b:3 → supports[3]（応援先の拠点）
+                        const [type, targetId] = id.split(':');
+                        input.name = `${type === 'b' ? 'supports' : 'allocations'}[${targetId}]`;
                         input.value = minutes;
                         inputs.appendChild(input);
                     });

@@ -59,7 +59,22 @@ class Customer extends Model
     /** この荷主が入っているタブ */
     public function tabs(): BelongsToMany
     {
-        return $this->belongsToMany(CustomerTab::class);
+        return $this->belongsToMany(CustomerTab::class)->withPivot('sort_order');
+    }
+
+    /**
+     * タブの紐付けを入れ替える。新しく入れたタブでは、そのタブの最後に並べる。
+     *
+     * @param  array<int, int>  $tabIds
+     */
+    public function syncTabs(array $tabIds): void
+    {
+        $currentIds = $this->tabs()->pluck('customer_tabs.id')->all();
+        $this->tabs()->detach(array_diff($currentIds, $tabIds));
+
+        foreach (array_diff($tabIds, $currentIds) as $tabId) {
+            $this->tabs()->attach($tabId, ['sort_order' => CustomerTab::nextCustomerSortOrder($tabId)]);
+        }
     }
 
     public function workRecordDetails(): HasMany

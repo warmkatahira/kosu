@@ -81,8 +81,6 @@ class EmployeeImportController extends Controller
         $skipped = 0;
 
         DB::transaction(function () use ($jinjerEmployees, $base, &$created, &$updated, &$skipped) {
-            $nextSortOrder = (int) $base->employees()->max('sort_order');
-
             foreach ($jinjerEmployees as $jinjerEmployee) {
                 $employee = Employee::where('jinjer_employee_id', $jinjerEmployee->id)->first();
 
@@ -90,7 +88,6 @@ class EmployeeImportController extends Controller
                     $base->employees()->create([
                         'jinjer_employee_id' => $jinjerEmployee->id,
                         'name' => $jinjerEmployee->name,
-                        'sort_order' => $nextSortOrder += 10,
                         'is_active' => ! $jinjerEmployee->isRetired,
                     ]);
                     $created++;

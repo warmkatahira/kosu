@@ -11,9 +11,8 @@
         @csrf
         @if ($tab->exists) @method('PUT') @endif
 
-        <div class="grid sm:grid-cols-2 gap-4">
-            @include('admin.partials.field', ['name' => 'name', 'label' => 'タブ名', 'value' => old('name', $tab->name), 'required' => true, 'attrs' => 'maxlength="30"'])
-            @include('admin.partials.field', ['name' => 'sort_order', 'label' => '表示順', 'type' => 'number', 'value' => old('sort_order', $tab->sort_order ?? 0), 'attrs' => 'min="0" max="9999"', 'hint' => '小さいほど左に表示します（「全て」の次から）。'])
+        <div class="max-w-sm">
+            @include('admin.partials.field', ['name' => 'name', 'label' => 'タブ名', 'value' => old('name', $tab->name), 'required' => true, 'attrs' => 'maxlength="30"', 'hint' => '並び順は、タブの一覧でドラッグして変えられます。'])
         </div>
 
         <fieldset>

@@ -40,6 +40,53 @@ class WorkRecordTest extends TestCase
         $this->assertSame(3, substr_count($csv, "\n")); // ヘッダー＋2行
     }
 
+    public function test_support_minutes_are_totaled_and_exported_with_base_name(): void
+    {
+        $base = Base::factory()->create();
+        $supportBase = Base::factory()->create(['name' => 'B営業所']);
+        $manager = User::factory()->baseManager()->for($base)->create();
+        $employee = Employee::factory()->for($base)->create();
+
+        WorkRecord::factory()->for($employee)->create(['base_id' => $base->id, 'work_date' => '2026-10-01'])
+            ->details()->create(['support_base_id' => $supportBase->id, 'minutes' => 480]);
+
+        $this->actingAs($manager)
+            ->get(route('workRecords.index', ['month' => '2026-10']))
+            ->assertOk()
+            ->assertSee('応援：B営業所');
+
+        $csv = $this->actingAs($manager)
+            ->get(route('workRecords.export', ['month' => '2026-10']))
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertStringContainsString('応援：B営業所', $csv);
+    }
+
+    public function test_shows_support_sent_and_received(): void
+    {
+        $base = Base::factory()->create(['name' => 'A営業所']);
+        $otherBase = Base::factory()->create(['name' => 'B営業所']);
+        $manager = User::factory()->baseManager()->for($base)->create();
+
+        // A の人が B へ 3時間
+        WorkRecord::factory()->for(Employee::factory()->for($base))->create(['base_id' => $base->id, 'work_date' => '2026-10-01'])
+            ->details()->create(['support_base_id' => $otherBase->id, 'minutes' => 180]);
+        // B の人が A へ 2時間（10月）と 1時間（9月は入らない）
+        $otherEmployee = Employee::factory()->for($otherBase)->create();
+        WorkRecord::factory()->for($otherEmployee)->create(['base_id' => $otherBase->id, 'work_date' => '2026-10-02'])
+            ->details()->create(['support_base_id' => $base->id, 'minutes' => 120]);
+        WorkRecord::factory()->for($otherEmployee)->create(['base_id' => $otherBase->id, 'work_date' => '2026-09-30'])
+            ->details()->create(['support_base_id' => $base->id, 'minutes' => 60]);
+
+        $response = $this->actingAs($manager)
+            ->get(route('workRecords.index', ['month' => '2026-10']))
+            ->assertOk()
+            ->assertSeeInOrder(['応援に出した時間', '3:00', 'B営業所', '応援を受けた時間', '2:00', 'B営業所 から']);
+
+        $this->assertSame(120, (int) $response->viewData('supportInTotals')->sum('total_minutes'));
+    }
+
     public function test_manager_can_cancel_record_of_own_base_only(): void
     {
         $base = Base::factory()->create();

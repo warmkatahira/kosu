@@ -24,8 +24,9 @@ trait FakesJinjer
      * その従業員のその日の打刻を返すようにする。
      *
      * @param  array<int, array{0: string, 1: string}>  $breaks  [休憩開始, 休憩終了] の組（"Y-m-d H:i:s"）
+     * @param  string  $store  打刻の勤務地ID
      */
-    protected function fakeAttendance(string $jinjerEmployeeId, string $date, ?string $attendedAt, ?string $leftAt, array $breaks = [], bool $isAbsent = false): void
+    protected function fakeAttendance(string $jinjerEmployeeId, string $date, ?string $attendedAt, ?string $leftAt, array $breaks = [], bool $isAbsent = false, string $store = '1'): void
     {
         $stamps = [];
 
@@ -47,7 +48,7 @@ trait FakesJinjer
                 'employee_id' => $jinjerEmployeeId,
                 'attendances' => [[
                     'date' => $date,
-                    'store' => ['id' => '1', 'name' => '本社'],
+                    'store' => ['id' => $store, 'name' => '勤務地'.$store],
                     'attended_at' => $attendedAt,
                     'left_at' => $leftAt ?? '',
                     'is_absent' => $isAbsent,

@@ -14,7 +14,7 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * 工数実績の確認（拠点責任者・管理者）。月ごと（日でも絞り込める）の一覧・荷主別の集計・CSV出力・確定の取消。
+ * 工数実績の確認（拠点責任者・管理者）。月ごと（日でも絞り込める）の一覧・荷主別の集計・応援の集計・CSV出力・確定の取消。
  * 修正は工数入力の画面（input.show）で行う。
  */
 class WorkRecordController extends Controller
@@ -25,24 +25,36 @@ class WorkRecordController extends Controller
         [$month, $day, $employeeId] = $this->filters($request);
 
         $records = $this->recordsQuery($base, $month, $day, $employeeId)
-            ->with(['employee', 'confirmedBy', 'details.customer'])
+            ->with(['employee', 'confirmedBy', 'details.customer', 'details.supportBase'])
             ->orderByDesc('work_date')
             ->orderBy('employee_id')
             ->paginate(50)
             ->withQueryString();
 
-        // 荷主別の合計（その月・絞り込み条件に合う実績すべて）
+        // 荷主別の合計（その月・絞り込み条件に合う実績すべて）。他の拠点への応援は「応援：拠点名」で並べる
         $customerTotals = WorkRecordDetail::query()
             ->whereIn('work_record_id', $this->recordsQuery($base, $month, $day, $employeeId)->select('id'))
-            ->with('customer')
-            ->selectRaw('customer_id, SUM(minutes) as total_minutes')
-            ->groupBy('customer_id')
+            ->with(['customer', 'supportBase'])
+            ->selectRaw('customer_id, support_base_id, SUM(minutes) as total_minutes')
+            ->groupBy('customer_id', 'support_base_id')
             ->orderByDesc('total_minutes')
             ->get();
 
+        // 応援を受けた時間（他の拠点の人がこの拠点へ応援に来た時間）。来た元の拠点ごと。
+        // 来た人はこの拠点の従業員ではないので、従業員の絞り込みは使わない
+        $supportInTotals = WorkRecordDetail::query()
+            ->where('support_base_id', $base->id)
+            ->join('work_records', 'work_records.id', '=', 'work_record_details.work_record_id')
+            ->whereIn('work_records.id', $this->periodQuery($month, $day)->select('id'))
+            ->selectRaw('work_records.base_id as from_base_id, SUM(work_record_details.minutes) as total_minutes')
+            ->groupBy('work_records.base_id')
+            ->orderByDesc('total_minutes')
+            ->get();
+        $fromBases = Base::whereIn('id', $supportInTotals->pluck('from_base_id'))->get()->keyBy('id');
+
         $employees = $base->employees()->ordered()->get();
 
-        return view('work_records.index', compact('base', 'month', 'day', 'employeeId', 'records', 'customerTotals', 'employees'));
+        return view('work_records.index', compact('base', 'month', 'day', 'employeeId', 'records', 'customerTotals', 'supportInTotals', 'fromBases', 'employees'));
     }
 
     /** 内訳1行＝1レコードのCSV（Excel対応のBOM付きUTF-8） */
@@ -52,7 +64,7 @@ class WorkRecordController extends Controller
         [$month, $day, $employeeId] = $this->filters($request);
 
         $records = $this->recordsQuery($base, $month, $day, $employeeId)
-            ->with(['employee', 'details.customer'])
+            ->with(['employee', 'details.customer', 'details.supportBase'])
             ->orderBy('work_date')
             ->orderBy('employee_id')
             ->get();
@@ -70,7 +82,7 @@ class WorkRecordController extends Controller
                         $record->work_date->toDateString(),
                         $record->employee->jinjer_employee_id,
                         $record->employee->name,
-                        $detail->customer->name,
+                        $detail->label(),
                         $detail->minutes,
                         Minutes::toHours($detail->minutes),
                         $record->working_minutes,
@@ -121,13 +133,22 @@ class WorkRecordController extends Controller
     /** @return Builder<WorkRecord> */
     private function recordsQuery(Base $base, CarbonImmutable $month, ?CarbonImmutable $day, ?int $employeeId): Builder
     {
-        return WorkRecord::query()
+        return $this->periodQuery($month, $day)
             ->where('base_id', $base->id)
-            ->when(
-                $day,
-                fn (Builder $q) => $q->whereDate('work_date', $day),
-                fn (Builder $q) => $q->whereBetween('work_date', [$month->toDateString(), $month->endOfMonth()->toDateString()]),
-            )
             ->when($employeeId, fn (Builder $q) => $q->where('employee_id', $employeeId));
+    }
+
+    /**
+     * 期間（その月、日を指定したときはその日）の実績。拠点では絞らない。
+     *
+     * @return Builder<WorkRecord>
+     */
+    private function periodQuery(CarbonImmutable $month, ?CarbonImmutable $day): Builder
+    {
+        return WorkRecord::query()->when(
+            $day,
+            fn (Builder $q) => $q->whereDate('work_date', $day),
+            fn (Builder $q) => $q->whereBetween('work_date', [$month->toDateString(), $month->endOfMonth()->toDateString()]),
+        );
     }
 }

@@ -44,7 +44,7 @@
             <ul class="space-y-2">
                 @foreach ($customerTotals as $row)
                     <li class="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-sm">
-                        <span class="truncate">{{ $row->customer->name }}</span>
+                        <span class="truncate {{ $row->isSupport() ? 'text-accent font-medium' : '' }}">{{ $row->label() }}</span>
                         <span class="h-2.5 rounded-full bg-gray-100 overflow-hidden">
                             <span class="block h-full bg-teal" style="width: {{ $grandTotal ? round($row->total_minutes / $grandTotal * 100, 1) : 0 }}%"></span>
                         </span>
@@ -57,6 +57,46 @@
             </ul>
             <p class="mt-3 pt-3 border-t border-gray-100 text-sm text-right tabular-nums">合計 <span class="font-bold">{{ Minutes::format((int) $grandTotal) }}</span></p>
         @endif
+    </section>
+
+    {{-- 応援（出した時間＝この拠点の人が他の拠点へ行った時間／受けた時間＝他の拠点の人がこの拠点へ来た時間） --}}
+    @php
+        $supportOutTotals = $customerTotals->filter(fn ($row) => $row->isSupport())->values();
+        $supportOutTotal = (int) $supportOutTotals->sum('total_minutes');
+        $supportInTotal = (int) $supportInTotals->sum('total_minutes');
+    @endphp
+    <section class="grid md:grid-cols-2 gap-4 mb-6">
+        <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-5">
+            <div class="flex items-baseline justify-between gap-3 mb-3">
+                <h2 class="text-sm font-bold text-gray-600">応援に出した時間</h2>
+                <span class="text-lg font-bold tabular-nums text-accent">{{ Minutes::format($supportOutTotal) }}</span>
+            </div>
+            <p class="text-xs text-gray-400 mb-2">{{ $base->name }} の人が、ほかの拠点へ応援に行った時間</p>
+            @forelse ($supportOutTotals as $row)
+                <div class="flex justify-between py-1.5 text-sm border-t border-gray-100">
+                    <span>{{ $row->supportBase?->name ?? '（削除された拠点）' }}</span>
+                    <span class="tabular-nums font-medium">{{ Minutes::format((int) $row->total_minutes) }}</span>
+                </div>
+            @empty
+                <p class="text-sm text-gray-400">ありません。</p>
+            @endforelse
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-5">
+            <div class="flex items-baseline justify-between gap-3 mb-3">
+                <h2 class="text-sm font-bold text-gray-600">応援を受けた時間</h2>
+                <span class="text-lg font-bold tabular-nums text-teal-dark">{{ Minutes::format($supportInTotal) }}</span>
+            </div>
+            <p class="text-xs text-gray-400 mb-2">ほかの拠点の人が、{{ $base->name }} へ応援に来た時間{{ $employeeId ? '（従業員の絞り込みは使いません）' : '' }}</p>
+            @forelse ($supportInTotals as $row)
+                <div class="flex justify-between py-1.5 text-sm border-t border-gray-100">
+                    <span>{{ $fromBases->get($row->from_base_id)?->name ?? '（削除された拠点）' }} から</span>
+                    <span class="tabular-nums font-medium">{{ Minutes::format((int) $row->total_minutes) }}</span>
+                </div>
+            @empty
+                <p class="text-sm text-gray-400">ありません。</p>
+            @endforelse
+        </div>
     </section>
 
     {{-- 日ごとの実績 --}}
@@ -84,7 +124,7 @@
                         {{-- 内訳を全部並べると行が崩れるので、割り振った荷主の数だけ出す（中身は「修正」で見られる） --}}
                         <td class="px-4 py-3 whitespace-nowrap">
                             <span class="inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-0.5 text-xs"
-                                  title="{{ $record->details->map(fn ($detail) => $detail->customer->name.' '.Minutes::format($detail->minutes))->join('、') }}">
+                                  title="{{ $record->details->map(fn ($detail) => $detail->label().' '.Minutes::format($detail->minutes))->join('、') }}">
                                 <span class="font-bold tabular-nums">{{ $record->details->count() }}</span>社
                             </span>
                         </td>

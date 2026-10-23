@@ -6,15 +6,18 @@ use App\Http\Controllers\Controller;
 use App\Models\Base;
 use App\Models\Customer;
 use App\Support\CustomerCsv;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * 荷主マスタ（拠点責任者・管理者。いまの拠点の荷主だけ。拠点責任者は自拠点で固定）。
- * 表示順は工数入力画面のボタンの並び順になる。タブはいまの拠点のものだけを紐付けられる。
+ * 表示順は工数入力画面のボタンの並び順（「全て」タブ）になる。一覧の画面でドラッグして変える（CSVでもまとめて変えられる）。
+ * タブはいまの拠点のものだけを紐付けられる。
  */
 class CustomerController extends Controller
 {
@@ -40,8 +43,12 @@ class CustomerController extends Controller
         $base = $this->currentBase($request);
         [$data, $tabIds] = $this->validateData($request, $base);
 
-        $customer = $base->customers()->create($data);
-        $customer->tabs()->sync($tabIds);
+        // 新しい荷主は最後に並べる
+        $customer = $base->customers()->create([
+            ...$data,
+            'sort_order' => (int) $base->customers()->max('sort_order') + 1,
+        ]);
+        $customer->syncTabs($tabIds);
 
         return redirect()->route('admin.customers.index')->with('status', '荷主を登録しました。');
     }
@@ -63,12 +70,38 @@ class CustomerController extends Controller
         $base = $this->currentBase($request);
         $this->ensureInBase($customer, $base);
 
-        [$data, $tabIds] = $this->validateData($request, $base);
+        [$data, $tabIds] = $this->validateData($request, $base, $customer);
 
         $customer->update($data);
-        $customer->tabs()->sync($tabIds);
+        $customer->syncTabs($tabIds);
 
         return redirect()->route('admin.customers.index')->with('status', '荷主を更新しました。');
+    }
+
+    /** 並び替え（ドラッグして落としたときに、並んだ順のIDが送られてくる） */
+    public function reorder(Request $request): JsonResponse
+    {
+        $base = $this->currentBase($request);
+
+        $ids = array_map('intval', $request->validate([
+            'ids' => ['present', 'array'],
+            'ids.*' => ['integer', 'distinct'],
+        ])['ids']);
+
+        // 今ある荷主が過不足なく入っていないとき（別の画面で足したり消したりしたあとなど）は保存しない
+        $currentIds = $base->customers()->pluck('id')->all();
+        $sortedIds = $ids;
+        sort($sortedIds);
+        sort($currentIds);
+        abort_unless($sortedIds === $currentIds, 409, '画面を開いたあとに荷主が変わっています。画面を読み込み直してください。');
+
+        DB::transaction(function () use ($ids) {
+            foreach ($ids as $i => $id) {
+                Customer::whereKey($id)->update(['sort_order' => $i + 1]);
+            }
+        });
+
+        return response()->json(['message' => '荷主の並びを保存しました。']);
     }
 
     /** 削除（工数実績がある荷主は消せない。無効にすれば入力画面に出なくなる） */
@@ -125,18 +158,23 @@ class CustomerController extends Controller
      *
      * @return array{0: array<string, mixed>, 1: array<int, int>}
      */
-    private function validateData(Request $request, Base $base): array
+    private function validateData(Request $request, Base $base, ?Customer $customer = null): array
     {
         $rules = Customer::validationRules() + [
             'tab_ids' => ['nullable', 'array'],
             'tab_ids.*' => ['integer', Rule::exists('customer_tabs', 'id')->where('base_id', $base->id)],
         ];
 
-        $validated = $request->validate($rules, [], Customer::attributeNames() + ['tab_ids.*' => 'タブ']);
+        // 同じ拠点で同じ名前の荷主は登録できない（別の拠点なら同じ名前でよい）
+        $rules['name'][] = Rule::unique('customers', 'name')->where('base_id', $base->id)->ignore($customer?->id);
 
+        $validated = $request->validate($rules, [
+            'name.unique' => '同じ名前の荷主がこの拠点にすでにあります。',
+        ], Customer::attributeNames() + ['tab_ids.*' => 'タブ']);
+
+        // 表示順はここでは変えない（一覧の画面でドラッグして変える）
         $data = [
             'name' => $validated['name'],
-            'sort_order' => (int) ($validated['sort_order'] ?? 0),
             'is_active' => $request->boolean('is_active'),
         ];
 

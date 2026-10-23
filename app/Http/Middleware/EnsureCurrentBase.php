@@ -20,9 +20,7 @@ class EnsureCurrentBase
         $base = $request->user()?->currentBase();
 
         if (! $base || ! $base->is_active) {
-            abort(403, $request->user()?->isAdmin()
-                ? '有効な拠点がありません。拠点マスタから拠点を登録してください。'
-                : '所属拠点が設定されていません。管理者に連絡してください。');
+            abort(403, '見られる拠点が設定されていません（所属拠点が未設定か無効です）。管理者に連絡してください。');
         }
 
         $request->attributes->set('currentBase', $base);

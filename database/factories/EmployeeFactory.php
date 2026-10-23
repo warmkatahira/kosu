@@ -20,8 +20,8 @@ class EmployeeFactory extends Factory
             'base_id' => Base::factory(),
             'jinjer_employee_id' => fake()->unique()->numerify('####'),
             'name' => fake()->name(),
-            'sort_order' => 0,
             'is_active' => true,
+            'requires_work_input' => true,
         ];
     }
 }

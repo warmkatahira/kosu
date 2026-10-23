@@ -27,13 +27,14 @@ class DatabaseSeeder extends Seeder
             'name' => '管理者',
             'login_id' => 'admin',
             'role' => User::ROLE_ADMIN,
+            'base_id' => $base->id,
             'password' => 'password',
         ]);
 
         User::create([
             'name' => '本社 タブレット',
             'login_id' => 'honsha',
-            'role' => User::ROLE_GENERAL,
+            'role' => User::ROLE_TABLET,
             'base_id' => $base->id,
             'password' => 'password',
         ]);
@@ -42,7 +43,6 @@ class DatabaseSeeder extends Seeder
             $base->employees()->create([
                 'jinjer_employee_id' => $jinjerId,
                 'name' => $name,
-                'sort_order' => (int) $jinjerId,
             ]);
         }
 

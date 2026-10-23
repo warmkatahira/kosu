@@ -31,7 +31,7 @@ class WorkInputTest extends TestCase
 
         $this->base = Base::factory()->create();
         $this->employee = Employee::factory()->for($this->base)->create(['jinjer_employee_id' => '0134']);
-        $this->tablet = User::factory()->for($this->base)->create();
+        $this->tablet = User::factory()->tablet()->for($this->base)->create();
 
         // 9:00〜18:00、休憩60分 ＝ 稼働480分
         $this->fakeAttendance('0134', '2026-10-12', '2026-10-12 09:00:00', '2026-10-12 18:00:00', [
@@ -50,16 +50,39 @@ class WorkInputTest extends TestCase
             ->assertDontSee($other->name);
     }
 
+    public function test_index_hides_employees_not_requiring_work_input(): void
+    {
+        Employee::factory()->for($this->base)->create(['name' => '入力不要の人', 'requires_work_input' => false]);
+
+        $this->actingAs($this->tablet)
+            ->get(route('input.index'))
+            ->assertOk()
+            ->assertSee($this->employee->name)
+            ->assertDontSee('入力不要の人');
+    }
+
     public function test_index_lists_pending_employees_before_confirmed_ones(): void
     {
-        $this->employee->update(['name' => '確定した人', 'sort_order' => 1]);
-        Employee::factory()->for($this->base)->create(['name' => 'まだの人', 'sort_order' => 2]);
+        $this->employee->update(['name' => '確定した人']); // ID 0134
+        Employee::factory()->for($this->base)->create(['name' => 'まだの人', 'jinjer_employee_id' => '0228']);
         $this->confirmedRecord(Customer::factory()->for($this->base)->create());
 
         $this->actingAs($this->tablet)
             ->get(route('input.index', ['date' => '2026-10-12']))
             ->assertOk()
             ->assertSeeInOrder(['未入力', 'まだの人', '確定済', '確定した人']);
+    }
+
+    public function test_index_lists_employees_in_jinjer_id_order(): void
+    {
+        $this->employee->update(['name' => 'IDが0134の人']);
+        Employee::factory()->for($this->base)->create(['name' => 'IDが100の人', 'jinjer_employee_id' => '100']);
+        Employee::factory()->for($this->base)->create(['name' => 'IDが99の人', 'jinjer_employee_id' => '99']);
+
+        $this->actingAs($this->tablet)
+            ->get(route('input.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['IDが99の人', 'IDが100の人', 'IDが0134の人']);
     }
 
     public function test_show_displays_working_time_and_base_customers_with_tabs(): void
@@ -96,6 +119,82 @@ class WorkInputTest extends TestCase
         $this->assertSame($this->base->id, $record->base_id);
         $this->assertSame($this->tablet->id, $record->confirmed_by);
         $this->assertEqualsCanonicalizing([300, 180], $record->details->pluck('minutes')->all());
+    }
+
+    public function test_confirm_with_support_to_other_base(): void
+    {
+        $customer = Customer::factory()->for($this->base)->create();
+        $otherBase = Base::factory()->create(['name' => 'B営業所']);
+
+        $this->actingAs($this->tablet)
+            ->post(route('input.store', $this->employee), [
+                'date' => '2026-10-12',
+                'allocations' => [$customer->id => 300],
+                'supports' => [$otherBase->id => 180],
+            ])
+            ->assertRedirect(route('input.index', ['date' => '2026-10-12']));
+
+        $record = WorkRecord::sole();
+        $support = $record->details->firstWhere('support_base_id', $otherBase->id);
+        $this->assertSame(180, $support->minutes);
+        $this->assertNull($support->customer_id);
+        $this->assertSame('応援：B営業所', $support->label());
+    }
+
+    public function test_cannot_support_own_base(): void
+    {
+        $this->actingAs($this->tablet)
+            ->post(route('input.store', $this->employee), [
+                'date' => '2026-10-12',
+                'supports' => [$this->base->id => 480],
+            ])
+            ->assertSessionHasErrors('allocations');
+
+        $this->assertDatabaseCount('work_records', 0);
+    }
+
+    public function test_show_has_support_tab_with_other_active_bases(): void
+    {
+        Customer::factory()->for($this->base)->create();
+        Base::factory()->create(['name' => 'B営業所']);
+        Base::factory()->create(['name' => '無効の営業所', 'is_active' => false]);
+
+        $this->actingAs($this->tablet)
+            ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
+            ->assertOk()
+            ->assertSee('data-tab="support"', false)
+            ->assertSee('B営業所')
+            ->assertDontSee('無効の営業所');
+    }
+
+    public function test_record_goes_to_base_of_the_days_store_even_after_transfer(): void
+    {
+        // 10/12 の打刻の勤務地は A（store 1）。その後 B へ異動した人が、B の画面から 10/12 を入れる
+        $baseA = Base::factory()->create(['jinjer_store_id' => '1']);
+        $customerA = Customer::factory()->for($baseA)->create();
+        $tabletB = User::factory()->tablet()->for($this->base)->create();
+        $this->fakeAttendance('0134', '2026-10-12', '2026-10-12 09:00:00', '2026-10-12 17:00:00', store: '1');
+
+        $this->actingAs($tabletB)
+            ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
+            ->assertOk()
+            ->assertSee($customerA->name)
+            ->assertSee("{$baseA->name} の工数として入力します", false);
+
+        $this->actingAs($tabletB)
+            ->post(route('input.store', $this->employee), [
+                'date' => '2026-10-12',
+                'allocations' => [$customerA->id => 480],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($baseA->id, WorkRecord::sole()->base_id);
+
+        // A の拠点責任者は、異動した人でも A についた工数を直せる
+        $managerA = User::factory()->baseManager()->for($baseA)->create();
+        $this->actingAs($managerA)
+            ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
+            ->assertOk();
     }
 
     public function test_cannot_confirm_when_minutes_remain(): void

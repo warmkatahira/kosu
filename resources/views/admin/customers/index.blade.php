@@ -5,7 +5,7 @@
 @section('content')
     @include('admin.partials.page-header', [
         'title' => '荷主マスタ',
-        'subtitle' => $base->name.' の荷主です。工数入力の画面に表示順の順で並びます。',
+        'subtitle' => $base->name.' の荷主です。工数入力の画面（「全て」タブ）にこの順で並びます。左のつまみをドラッグして並び替えられます。',
         'actions' => '<a href="'.route('admin.customers.export').'" class="bg-teal hover:bg-teal-dark text-white text-sm px-4 py-2 rounded-md">CSVダウンロード</a>'
             .'<a href="'.route('admin.customers.create').'" class="bg-primary hover:bg-primary-dark text-white text-sm px-4 py-2 rounded-md">＋ 新規荷主</a>',
     ])
@@ -47,7 +47,7 @@
         <table class="w-full text-sm">
             <thead class="bg-primary text-white text-left">
                 <tr>
-                    <th class="px-4 py-3 whitespace-nowrap">表示順</th>
+                    <th class="px-4 py-3 whitespace-nowrap"><span class="sr-only">並び替え</span></th>
                     <th class="px-4 py-3 whitespace-nowrap">ID</th>
                     <th class="px-4 py-3">荷主名</th>
                     <th class="px-4 py-3">タブ</th>
@@ -55,10 +55,17 @@
                     <th class="px-4 py-3 text-right">操作</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-100">
+            <tbody class="divide-y divide-gray-100" data-sortable="{{ route('admin.customers.reorder') }}" data-sortable-axis="y">
                 @forelse ($customers as $customer)
-                    <tr class="hover:bg-primary-light transition-colors">
-                        <td class="px-4 py-3 tabular-nums text-gray-500">{{ $customer->sort_order }}</td>
+                    <tr data-sortable-item="{{ $customer->id }}" class="bg-white hover:bg-primary-light transition-colors">
+                        <td class="pl-3 pr-1 py-3 w-8">
+                            <span data-sortable-handle title="ドラッグして順番を変える" aria-label="ドラッグして順番を変える"
+                                  class="grid place-items-center w-6 h-8 rounded text-gray-400 hover:bg-white hover:text-primary">
+                                <svg viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5" aria-hidden="true">
+                                    <path d="M7 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm0 6a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-1.5 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM16 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-1.5 7.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM16 16a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z"/>
+                                </svg>
+                            </span>
+                        </td>
                         <td class="px-4 py-3 tabular-nums text-gray-400">{{ $customer->id }}</td>
                         <td class="px-4 py-3 font-medium">{{ $customer->name }}</td>
                         <td class="px-4 py-3">

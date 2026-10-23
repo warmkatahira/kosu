@@ -3,7 +3,13 @@
     $currentBase = $user->currentBase();
 
     // ナビの項目（権限で出し分け）。[ルート名, 表示名, 現在地の判定パターン]
-    $navItems = [['input.index', '工数入力', 'input.*']];
+    // タブレット（拠点に置く端末）は工数入力しかしないので、ナビは出さない
+    $navItems = [];
+
+    if (! $user->isTablet()) {
+        $navItems[] = ['input.index', '工数入力', 'input.*'];
+        $navItems[] = ['missingInputs.index', '未入力', 'missingInputs.*'];
+    }
 
     if ($user->canManageBase()) {
         $navItems[] = ['workRecords.index', '工数実績', 'workRecords.*'];
@@ -12,13 +18,19 @@
         $navItems[] = ['admin.customer-tabs.index', 'タブ', 'admin.customer-tabs.*'];
     }
 
+    // 分析は権限に関係なく、ユーザーマスタでオンにした人だけ
+    if ($user->can('viewAnalysis')) {
+        $navItems[] = ['analysis.index', '分析', 'analysis.*'];
+    }
+
     if ($user->isAdmin()) {
         $navItems[] = ['admin.bases.index', '拠点', 'admin.bases.*'];
         $navItems[] = ['admin.users.index', 'ユーザー', 'admin.users.*'];
     }
 @endphp
 
-<header class="bg-primary text-white shadow">
+{{-- スクロールしても上に残す（右の割り振りパネルなど、下に貼り付くものはこの高さ h-14 の分だけ下げる） --}}
+<header class="sticky top-0 z-30 bg-primary text-white shadow">
     <div class="max-w-6xl mx-auto px-4 h-14 flex items-center gap-4">
         <a href="{{ route('input.index') }}" class="flex items-center gap-2 shrink-0">
             <img src="/favicon.svg" alt="" class="w-8 h-8">
@@ -26,22 +38,24 @@
         </a>
 
         {{-- PC：ナビを横に並べる --}}
-        <nav class="hidden lg:flex items-center gap-1 text-sm">
-            @foreach ($navItems as [$route, $label, $pattern])
-                <a href="{{ route($route) }}"
-                   class="px-3 py-1.5 rounded-md {{ request()->routeIs($pattern) ? 'bg-white/15 font-medium' : 'text-white/80 hover:bg-white/10' }}">{{ $label }}</a>
-            @endforeach
-        </nav>
+        @if ($navItems)
+            <nav class="hidden lg:flex items-center gap-1 text-sm">
+                @foreach ($navItems as [$route, $label, $pattern])
+                    <a href="{{ route($route) }}"
+                       class="px-3 py-1.5 rounded-md {{ request()->routeIs($pattern) ? 'bg-white/15 font-medium' : 'text-white/80 hover:bg-white/10' }}">{{ $label }}</a>
+                @endforeach
+            </nav>
+        @endif
 
         <div class="ml-auto flex items-center gap-3 text-sm">
-            {{-- 拠点：管理者は切り替えられる。それ以外は所属拠点を表示するだけ --}}
-            @if ($user->isAdmin())
+            {{-- 拠点：2つ以上の拠点を見られる人は切り替えられる。それ以外は所属拠点を表示するだけ --}}
+            @if ($user->canSwitchBase())
                 <form method="POST" action="{{ route('currentBase.update') }}" data-auto-submit>
                     @csrf
                     <label for="header-base" class="sr-only">拠点</label>
                     <select id="header-base" name="base_id"
                             class="bg-white/10 border border-white/20 rounded-md px-2 py-1.5 text-white max-w-40">
-                        @foreach (\App\Models\Base::active()->ordered()->get() as $base)
+                        @foreach ($user->accessibleBases() as $base)
                             <option value="{{ $base->id }}" class="text-gray-800" @selected($currentBase?->id === $base->id)>{{ $base->name }}</option>
                         @endforeach
                     </select>
@@ -66,12 +80,14 @@
                             <span class="block">{{ $currentBase->name }}</span>
                         @endif
                     </div>
-                    <div class="lg:hidden border-b border-gray-100 py-1">
-                        @foreach ($navItems as [$route, $label, $pattern])
-                            <a href="{{ route($route) }}"
-                               class="block px-4 py-2.5 {{ request()->routeIs($pattern) ? 'bg-primary-light font-medium' : 'hover:bg-gray-50' }}">{{ $label }}</a>
-                        @endforeach
-                    </div>
+                    @if ($navItems)
+                        <div class="lg:hidden border-b border-gray-100 py-1">
+                            @foreach ($navItems as [$route, $label, $pattern])
+                                <a href="{{ route($route) }}"
+                                   class="block px-4 py-2.5 {{ request()->routeIs($pattern) ? 'bg-primary-light font-medium' : 'hover:bg-gray-50' }}">{{ $label }}</a>
+                            @endforeach
+                        </div>
+                    @endif
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
                         <button type="submit" class="w-full text-left px-4 py-2.5 hover:bg-gray-50">ログアウト</button>
