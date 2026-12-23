@@ -5,16 +5,22 @@ namespace Database\Seeders;
 use App\Models\Base;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * 開発用の初期データ。
-     * 拠点10か所、管理者 admin / password、本社のタブレット用アカウント honsha / password。
-     * 従業員の 0134・0228 はジンジャーに打刻がある従業員ID（稼働時間の取得を試せる）。
+     * 初期データ。拠点10か所と、管理者 katahira を作る。
+     * 管理者のパスワードは .env の ADMIN_PASSWORD で指定する。
      */
     public function run(): void
     {
+        $adminPassword = config('auth.initial_admin_password');
+
+        if (blank($adminPassword)) {
+            throw new RuntimeException('.env に ADMIN_PASSWORD を設定してください。');
+        }
+
         $bases = collect([
             '本社', '第1営業所', '第2営業所', '第3営業所', 'ロジポート',
             'ロジステーション', 'ロジコンタクト', '倉庫管理', '広島営業所', 'IMP三郷',
@@ -25,13 +31,13 @@ class DatabaseSeeder extends Seeder
 
         User::create([
             'name' => '管理者',
-            'login_id' => 'admin',
+            'login_id' => 'katahira',
             'role' => User::ROLE_ADMIN,
             'base_id' => $base->id,
-            'password' => 'password',
+            'password' => $adminPassword,
         ]);
 
-        User::create([
+        /* User::create([
             'name' => '本社 タブレット',
             'login_id' => 'honsha',
             'role' => User::ROLE_TABLET,
@@ -56,6 +62,6 @@ class DatabaseSeeder extends Seeder
         $base->customerTabs()->create(['name' => '通販', 'sort_order' => 1])
             ->customers()->sync($customers->take(3)->pluck('id'));
         $base->customerTabs()->create(['name' => '店舗', 'sort_order' => 2])
-            ->customers()->sync($customers->skip(3)->pluck('id'));
+            ->customers()->sync($customers->skip(3)->pluck('id')); */
     }
 }
