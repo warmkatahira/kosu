@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Base;
+use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -143,6 +144,32 @@ class AccessTest extends TestCase
             ->post(route('currentBase.update'), ['base_id' => $notMine->id])
             ->assertSessionHasErrors('base_id');
         $this->assertSame($second->id, $manager->currentBase()->id);
+    }
+
+    public function test_switching_base_stays_on_the_same_page(): void
+    {
+        $main = Base::factory()->create();
+        $second = Base::factory()->create();
+        $manager = User::factory()->baseManager()->for($main)->create();
+        $manager->additionalBases()->attach($second);
+        $employee = Employee::factory()->for($main)->create();
+
+        $redirects = [
+            // 条件は残す。前の拠点の従業員での絞り込みとページ番号は外す
+            [route('workRecords.index', ['month' => '2026-10', 'day' => 12, 'employee_id' => $employee->id, 'page' => 2]), route('workRecords.index', ['month' => '2026-10', 'day' => 12])],
+            [route('admin.employees.index'), route('admin.employees.index')],
+            // 前の拠点の従業員を開いていたら一覧へ
+            [route('admin.employees.edit', $employee), route('admin.employees.index')],
+            [route('input.show', ['employee' => $employee, 'date' => '2026-10-12']), route('input.index', ['date' => '2026-10-12'])],
+            ['https://example.com/unknown', route('input.index')],
+        ];
+
+        foreach ($redirects as [$from, $to]) {
+            $this->actingAs($manager)
+                ->from($from)
+                ->post(route('currentBase.update'), ['base_id' => $second->id])
+                ->assertRedirect($to);
+        }
     }
 
     public function test_admin_sees_only_assigned_bases(): void

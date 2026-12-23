@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\BaseController;
+use App\Http\Controllers\Admin\BaseImportController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerTabController;
 use App\Http\Controllers\Admin\EmployeeController;
@@ -58,9 +59,12 @@ Route::middleware('auth')->group(function () {
                 // 荷主の並び替え（一覧でドラッグ）。工数入力の「全て」タブの並びになる
                 Route::post('customers-order', [CustomerController::class, 'reorder'])->name('customers.reorder');
                 Route::resource('customers', CustomerController::class)->except('show');
-                // ジンジャーの従業員一覧から選んで、いまの拠点に取り込む（登録済みの人は氏名を合わせる）
+                // ジンジャーでいまの拠点の勤務地にいる従業員から選んで取り込む（登録済みの人は氏名と所属を合わせる）
                 Route::get('employees-import', [EmployeeImportController::class, 'index'])->name('employees.import');
                 Route::post('employees-import', [EmployeeImportController::class, 'store'])->name('employees.import.store');
+                // 全拠点の従業員を、それぞれの勤務地の拠点にまとめて取り込む（管理者のみ）
+                Route::post('employees-import-all', [EmployeeImportController::class, 'storeAll'])
+                    ->middleware('role:admin')->name('employees.import.storeAll');
                 Route::resource('employees', EmployeeController::class)->except('show');
 
                 // 工数入力画面の荷主タブ。タブの並びとタブの中の荷主の並びはドラッグで変える
@@ -78,7 +82,10 @@ Route::middleware('auth')->group(function () {
 
     // ----- 拠点・ユーザーマスタは管理者のみ（ユーザー登録は管理者だけができる） -----
     Route::prefix('admin')->name('admin.')->middleware('role:admin')->group(function () {
-        Route::resource('bases', BaseController::class)->except('show')->parameters(['bases' => 'base']);
+        // ジンジャーの勤務地一覧から選んで、拠点に取り込む（登録済みの拠点は勤務地ID・拠点名を合わせる）
+        Route::get('bases-import', [BaseImportController::class, 'index'])->name('bases.import');
+        Route::post('bases-import', [BaseImportController::class, 'store'])->name('bases.import.store');
+        Route::resource('bases', BaseController::class)->except(['create', 'store', 'show'])->parameters(['bases' => 'base']);
         Route::resource('users', UserController::class)->except('show');
     });
 });

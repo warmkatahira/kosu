@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * 工数実績（従業員1人の1日ぶん）。確定したものだけが保存される。
  */
-#[Fillable(['employee_id', 'base_id', 'work_date', 'attended_at', 'left_at', 'break_minutes', 'working_minutes', 'confirmed_by', 'confirmed_at'])]
+#[Fillable(['employee_id', 'base_id', 'work_date', 'attended_at', 'left_at', 'break_minutes', 'working_minutes', 'overtime_minutes', 'confirmed_by', 'confirmed_at'])]
 class WorkRecord extends Model
 {
     /** @use HasFactory<WorkRecordFactory> */
@@ -27,6 +27,7 @@ class WorkRecord extends Model
             'confirmed_at' => 'datetime',
             'break_minutes' => 'integer',
             'working_minutes' => 'integer',
+            'overtime_minutes' => 'integer',
         ];
     }
 

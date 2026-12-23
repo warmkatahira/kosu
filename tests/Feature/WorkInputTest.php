@@ -302,6 +302,75 @@ class WorkInputTest extends TestCase
         $this->assertSame($manager->id, $record->fresh()->confirmed_by);
     }
 
+    public function test_overtime_can_be_added_up_to_the_rounded_off_time(): void
+    {
+        $this->fakeOvertimeDay();
+        $customer = Customer::factory()->for($this->base)->create();
+
+        $this->actingAs($this->tablet)
+            ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
+            ->assertOk()
+            ->assertSee('id="overtime-button"', false)
+            ->assertSee('09:00〜18:00 で計算しています');
+
+        $this->actingAs($this->tablet)
+            ->post(route('input.store', $this->employee), [
+                'date' => '2026-10-12',
+                'overtime_minutes' => 60,
+                'allocations' => [$customer->id => 540],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $record = WorkRecord::sole();
+        $this->assertSame(540, $record->working_minutes);
+        $this->assertSame(60, $record->overtime_minutes);
+        $this->assertSame('08:03', $record->attended_at->format('H:i'));
+    }
+
+    public function test_cannot_add_invalid_overtime(): void
+    {
+        $this->fakeOvertimeDay(); // 上限は 57＋60＝117分 → 15分単位で105分
+        $customer = Customer::factory()->for($this->base)->create();
+
+        foreach ([120, 50, -15] as $overtime) {
+            $this->actingAs($this->tablet)
+                ->post(route('input.store', $this->employee), [
+                    'date' => '2026-10-12',
+                    'overtime_minutes' => $overtime,
+                    'allocations' => [$customer->id => 480 + $overtime],
+                ])
+                ->assertSessionHasErrors('overtime_minutes');
+        }
+
+        $this->assertDatabaseCount('work_records', 0);
+    }
+
+    public function test_time_outside_the_schedule_cannot_be_allocated_without_overtime(): void
+    {
+        $this->fakeOvertimeDay();
+        $customer = Customer::factory()->for($this->base)->create();
+
+        $this->actingAs($this->tablet)
+            ->post(route('input.store', $this->employee), ['date' => '2026-10-12', 'allocations' => [$customer->id => 540]])
+            ->assertSessionHasErrors('allocations');
+    }
+
+    public function test_overtime_button_is_hidden_when_nothing_was_rounded_off(): void
+    {
+        $this->actingAs($this->tablet)
+            ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
+            ->assertOk()
+            ->assertDontSee('id="overtime-button"', false);
+    }
+
+    /** 08:03〜19:00 の打刻で、スケジュールは 9:00〜18:00、休憩60分 ＝ まるめて稼働480分 */
+    private function fakeOvertimeDay(): void
+    {
+        $this->fakeAttendance('0134', '2026-10-12', '2026-10-12 08:03:00', '2026-10-12 19:00:00', [
+            ['2026-10-12 12:00:00', '2026-10-12 13:00:00'],
+        ], schedule: ['9:00:00', '18:00:00']);
+    }
+
     private function confirmedRecord(Customer $customer): WorkRecord
     {
         $record = WorkRecord::factory()->for($this->employee)->create([

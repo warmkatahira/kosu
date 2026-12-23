@@ -26,6 +26,9 @@
                 <div class="rounded-lg bg-paper py-3">
                     <dt class="text-xs text-gray-500">稼働時間</dt>
                     <dd class="text-xl font-bold">@include('partials.duration', ['minutes' => $record->working_minutes])</dd>
+                    @if ($record->overtime_minutes > 0)
+                        <dd class="text-xs text-gray-500">うち残業 {{ Minutes::japanese($record->overtime_minutes) }}</dd>
+                    @endif
                 </div>
                 <div class="rounded-lg bg-paper py-3">
                     <dt class="text-xs text-gray-500">出勤〜退勤</dt>
@@ -68,9 +71,9 @@
                         この日の打刻の勤務地は <span class="font-bold">{{ $recordBase->name }}</span> なので、{{ $recordBase->name }} の工数として入力します（荷主も {{ $recordBase->name }} のものです）。
                     </div>
                 @endif
-                @if ($record && $record->working_minutes !== $workingTime->workingMinutes)
+                @if ($record && $record->working_minutes !== $workingTime->workingMinutes + $overtimeMinutes)
                     <div class="mb-4 rounded-lg bg-accent-light border border-accent/40 px-4 py-3 text-sm">
-                        確定したあとに勤怠管理システムの稼働時間が変わっています（確定時 {{ Minutes::japanese($record->working_minutes) }} → 現在 {{ Minutes::japanese($workingTime->workingMinutes) }}）。
+                        確定したときと稼働時間が変わっています（確定時 {{ Minutes::japanese($record->working_minutes) }} → 現在 {{ Minutes::japanese($workingTime->workingMinutes + $overtimeMinutes) }}）。
                         割り振りを直して確定し直してください。
                     </div>
                 @endif
@@ -146,7 +149,7 @@
             {{-- 右（タブレット縦・スマホでは下）：稼働時間と割り振りの状況、確定 --}}
             <aside class="lg:sticky lg:top-[4.25rem] self-start space-y-3">
                 <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-3">
-                    {{-- ジンジャーの打刻（出勤・退勤・休憩）。稼働時間はここから計算している --}}
+                    {{-- ジンジャーの打刻（出勤・退勤・休憩）。稼働時間は、これをスケジュールに合わせてまるめて計算している --}}
                     <dl class="flex justify-around gap-2 rounded-lg bg-paper px-2 py-1.5 mb-2 text-sm">
                         <div class="flex items-baseline gap-1.5">
                             <dt class="text-xs text-gray-500">出勤</dt>
@@ -166,11 +169,16 @@
                             <dd class="font-bold">@include('partials.duration', ['minutes' => $workingTime->breakMinutes])</dd>
                         </div>
                     </dl>
+                    @if ($workingTime->isRounded())
+                        <p class="mb-2 text-center text-xs text-gray-500 tabular-nums">
+                            スケジュールに合わせて {{ $workingTime->startedAt->format('H:i') }}〜{{ $workingTime->endedAt->format('H:i') }} で計算しています
+                        </p>
+                    @endif
 
                     <dl class="grid grid-cols-3 gap-2 text-center">
                         <div>
                             <dt class="text-xs text-gray-500">稼働時間</dt>
-                            <dd class="text-xl font-bold">@include('partials.duration', ['minutes' => $workingTime->workingMinutes])</dd>
+                            <dd class="text-xl font-bold" data-summary="working">@include('partials.duration', ['minutes' => $workingTime->workingMinutes + $overtimeMinutes])</dd>
                         </div>
                         <div>
                             <dt class="text-xs text-gray-500">割り振り済</dt>
@@ -178,12 +186,17 @@
                         </div>
                         <div>
                             <dt class="text-xs text-gray-500">残り</dt>
-                            <dd class="text-xl font-bold" data-summary="remaining">@include('partials.duration', ['minutes' => $workingTime->workingMinutes])</dd>
+                            <dd class="text-xl font-bold" data-summary="remaining">@include('partials.duration', ['minutes' => $workingTime->workingMinutes + $overtimeMinutes])</dd>
                         </div>
                     </dl>
                     <div class="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden">
                         <div data-summary="bar" class="h-full bg-teal transition-all" style="width: 0%"></div>
                     </div>
+                    {{-- まるめで削られた時間がある日だけ出す（残業申請はジンジャーから取れないので、本人が追加する） --}}
+                    @if ($workingTime->maxOvertimeMinutes() > 0)
+                        <button type="button" id="overtime-button"
+                                class="touch-button mt-3 w-full rounded-lg bg-accent-light px-4 py-2.5 text-sm font-bold text-primary hover:bg-accent/30"></button>
+                    @endif
                 </div>
 
                 <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-4">
@@ -198,6 +211,7 @@
                       class="fixed lg:static inset-x-0 bottom-0 z-20 bg-white/95 lg:bg-transparent backdrop-blur lg:backdrop-blur-none border-t lg:border-0 border-gray-200 p-4 lg:p-0">
                     @csrf
                     <input type="hidden" name="date" value="{{ $date->toDateString() }}">
+                    <input type="hidden" name="overtime_minutes" id="overtime-input" value="{{ $overtimeMinutes }}">
                     <div id="allocation-inputs"></div>
                     <div class="flex items-center gap-3">
                         <p id="confirm-hint" class="flex-1 lg:hidden text-sm tabular-nums"></p>
@@ -245,6 +259,39 @@
                 </div>
             </div>
         </div>
+
+        {{-- 残業時間を追加するポップアップ --}}
+        @if ($workingTime->maxOvertimeMinutes() > 0)
+            <div id="overtime-dialog" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4"
+                 role="dialog" aria-modal="true" aria-labelledby="overtime-dialog-title">
+                <div class="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl p-5">
+                    <div class="flex items-start justify-between gap-3">
+                        <h2 id="overtime-dialog-title" class="text-lg font-bold leading-tight">残業時間を追加</h2>
+                        <button type="button" data-overtime="cancel" class="touch-button -mt-1 text-gray-400 hover:text-gray-600 text-3xl leading-none" aria-label="閉じる">×</button>
+                    </div>
+                    <p class="mt-1 text-sm text-gray-500">残業申請をした時間を入れてください（早出も同じです）。</p>
+
+                    <div class="mt-3 rounded-xl bg-paper px-4 py-3 text-right">
+                        <div id="overtime-value" class="text-5xl font-bold text-primary"></div>
+                        <p class="mt-1 text-xs text-gray-500">あと追加できる時間 <span id="overtime-limit" class="font-bold"></span></p>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 mt-4">
+                        @foreach ([60 => '+1時間', 30 => '+30分', 15 => '+15分'] as $minutes => $label)
+                            <button type="button" data-overtime-add="{{ $minutes }}"
+                                    class="touch-button h-14 rounded-xl bg-teal-light text-teal-dark text-lg font-bold hover:bg-teal/20 active:bg-teal/30 disabled:opacity-40 disabled:cursor-not-allowed">{{ $label }}</button>
+                        @endforeach
+                        <button type="button" data-overtime="clear"
+                                class="touch-button col-span-3 h-11 rounded-xl ring-1 ring-red-200 text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed">0にする</button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mt-4">
+                        <button type="button" data-overtime="cancel" class="touch-button h-14 rounded-xl ring-1 ring-gray-300 text-gray-600 text-lg hover:bg-gray-50">キャンセル</button>
+                        <button type="button" data-overtime="ok" class="touch-button h-14 rounded-xl bg-primary hover:bg-primary-dark text-white text-lg font-bold">決定</button>
+                    </div>
+                </div>
+            </div>
+        @endif
     @endif
 @endsection
 
@@ -252,7 +299,11 @@
     @push('scripts')
         <script>
             (() => {
-                const workingMinutes = @json($workingTime->workingMinutes);
+                // スケジュールに合わせてまるめた時間。割り振るのは、これに追加した残業を足した時間（workingMinutes）
+                const scheduledMinutes = @json($workingTime->workingMinutes);
+                const maxOvertime = @json($workingTime->maxOvertimeMinutes());
+                let overtime = @json($overtimeMinutes);
+                let workingMinutes = scheduledMinutes + overtime;
                 // 割り振る先。荷主は c:ID、応援先の拠点は b:ID のキーで区別する
                 const targets = new Map([
                     ...@json($customers->map(fn ($c) => ['c:'.$c->id, $c->name])->values()),
@@ -321,7 +372,7 @@
                 let messageTimer = null;
 
                 // この荷主に入れられる上限＝残り＋いまこの荷主に入っている時間
-                const limit = () => workingMinutes - total() + (allocations.get(editingId) || 0);
+                const limit = () => Math.max(0, workingMinutes - total() + (allocations.get(editingId) || 0));
 
                 const flash = (text) => {
                     message.textContent = text;
@@ -331,7 +382,7 @@
 
                 const renderDialog = () => {
                     document.getElementById('dialog-value').innerHTML = durationHtml(draft);
-                    document.getElementById('dialog-limit').textContent = durationText(limit() - draft);
+                    document.getElementById('dialog-limit').textContent = durationText(Math.max(0, limit() - draft));
 
                     const full = draft >= limit();
                     dialog.querySelectorAll('.dialog-button').forEach((button) => {
@@ -406,6 +457,58 @@
                     }
                 });
 
+                // ----- 残業時間のポップアップ（追加できる日だけある） -----
+                const overtimeButton = document.getElementById('overtime-button');
+                const overtimeDialog = document.getElementById('overtime-dialog');
+
+                if (overtimeDialog) {
+                    let overtimeDraft = 0;
+
+                    const renderOvertime = () => {
+                        document.getElementById('overtime-value').innerHTML = durationHtml(overtimeDraft);
+                        document.getElementById('overtime-limit').textContent = durationText(maxOvertime - overtimeDraft);
+                        overtimeDialog.querySelectorAll('[data-overtime-add]').forEach((button) => {
+                            button.disabled = overtimeDraft + Number(button.dataset.overtimeAdd) > maxOvertime;
+                        });
+                        overtimeDialog.querySelector('[data-overtime="clear"]').disabled = overtimeDraft === 0;
+                    };
+                    const setOvertimeDraft = (value) => {
+                        overtimeDraft = value;
+                        renderOvertime();
+                    };
+                    const toggleOvertime = (open) => {
+                        overtimeDialog.classList.toggle('hidden', ! open);
+                        overtimeDialog.classList.toggle('flex', open);
+                    };
+                    const commitOvertime = () => {
+                        overtime = overtimeDraft;
+                        workingMinutes = scheduledMinutes + overtime;
+                        toggleOvertime(false);
+                        render();
+                    };
+
+                    overtimeButton.addEventListener('click', () => {
+                        setOvertimeDraft(overtime);
+                        toggleOvertime(true);
+                    });
+                    overtimeDialog.querySelectorAll('[data-overtime-add]').forEach((button) => button.addEventListener('click', () => setOvertimeDraft(overtimeDraft + Number(button.dataset.overtimeAdd))));
+                    overtimeDialog.querySelectorAll('[data-overtime="cancel"]').forEach((button) => button.addEventListener('click', () => toggleOvertime(false)));
+                    overtimeDialog.querySelector('[data-overtime="clear"]').addEventListener('click', () => setOvertimeDraft(0));
+                    overtimeDialog.querySelector('[data-overtime="ok"]').addEventListener('click', commitOvertime);
+                    overtimeDialog.addEventListener('click', (e) => e.target === overtimeDialog && toggleOvertime(false));
+                    document.addEventListener('keydown', (e) => {
+                        if (overtimeDialog.classList.contains('hidden')) {
+                            return;
+                        }
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commitOvertime();
+                        } else if (e.key === 'Escape') {
+                            toggleOvertime(false);
+                        }
+                    });
+                }
+
                 // ----- 割り振りの表示 -----
                 const list = document.getElementById('allocation-list');
                 const listEmpty = document.getElementById('allocation-empty');
@@ -416,6 +519,12 @@
                 const render = () => {
                     const allocated = total();
                     const rest = workingMinutes - allocated;
+
+                    document.querySelector('[data-summary="working"]').innerHTML = durationHtml(workingMinutes);
+                    document.getElementById('overtime-input').value = overtime;
+                    if (overtimeButton) {
+                        overtimeButton.textContent = overtime > 0 ? `残業 ${durationText(overtime)} を追加済み（変更する）` : '残業時間を追加';
+                    }
 
                     document.querySelector('[data-summary="allocated"]').innerHTML = durationHtml(allocated);
                     const remainingEl = document.querySelector('[data-summary="remaining"]');
@@ -462,7 +571,13 @@
                     // 全部割り振れたときだけ確定できる
                     const canConfirm = rest === 0 && allocations.size > 0;
                     confirmButton.disabled = ! canConfirm;
-                    const hint = canConfirm ? 'すべて割り振りました。確定してください。' : `あと ${durationText(rest)} 割り振ってください。`;
+                    let hint = `あと ${durationText(rest)} 割り振ってください。`;
+                    if (canConfirm) {
+                        hint = 'すべて割り振りました。確定してください。';
+                    } else if (rest < 0) {
+                        // 残業を減らしたときや、確定したあとに稼働時間が減ったとき
+                        hint = `割り振りが ${durationText(-rest)} 多くなっています。減らしてください。`;
+                    }
                     hints.forEach((el) => el && (el.textContent = hint));
                 };
 

@@ -24,7 +24,7 @@
     }
 
     if ($user->isAdmin()) {
-        $navItems[] = ['admin.bases.index', '拠点', 'admin.bases.*'];
+        $navItems[] = ['admin.bases.index', '勤務地', 'admin.bases.*'];
         $navItems[] = ['admin.users.index', 'ユーザー', 'admin.users.*'];
     }
 @endphp

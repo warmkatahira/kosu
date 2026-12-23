@@ -16,8 +16,15 @@ use Illuminate\Support\Facades\Http;
  * 2. GET /v2/employees/attendances?month=YYYY-MM&employee-ids=XXXX で、その月の打刻実績を取る。
  *    日付だけで取る指定は無いので、月で取ってから該当日を探す（夜間の打刻取り込みは月ぶんをまとめて使う）。
  *
- * ジンジャーの打刻実績には「労働時間」の項目が無いため、出勤・退勤・休憩の打刻から計算する。
- * 3. GET /v1/employees?page=N で従業員の一覧を取る（1ページ10人。空のページが返るまで続ける）。
+ * 3. GET /v2/employees/work-schedules?month=YYYY-MM&employee-ids=XXXX で、その月のスケジュール（始業・終業）を取る。
+ *
+ * ジンジャーの打刻実績には「労働時間」の項目が無いため、出勤・退勤・休憩の打刻とスケジュールから計算する（WorkingTime）。
+ * ジンジャーが計算した労働時間は、日締めをするかファイルに出力しないと取れない。残業申請を取るAPIは見つかっていない。
+ *
+ * 4. GET /v1/employees?page=N で従業員の一覧を取る（1ページ10人。空のページが返るまで続ける）。
+ * 5. GET /v1/employees/affiliations?page=N で従業員の所属（勤務地など）を取る（1ページ100人。空のページが返るまで続ける）。
+ *    勤務地の一覧を返すAPIは見つかっていないため、所属に出てくる勤務地を集めて一覧にする。
+ *    GET /v1/stores は打刻グループの一覧で、勤務地ではない。
  */
 class JinjerClient
 {
@@ -27,7 +34,7 @@ class JinjerClient
     /** トークンを使い回す時間（有効期限より短めにしておく） */
     private const TOKEN_TTL_MINUTES = 180;
 
-    /** 従業員一覧を読みにいくページ数の上限（1ページ10人。止まらなくなるのを防ぐため） */
+    /** 従業員・所属の一覧を読みにいくページ数の上限（止まらなくなるのを防ぐため） */
     private const MAX_EMPLOYEE_PAGES = 200;
 
     /** トークンが無効・期限切れのときのエラーコード（403 で返ってくる。例: E403AT0003） */
@@ -37,6 +44,9 @@ class JinjerClient
     private const STAMP_BREAK_START = '5';
 
     private const STAMP_BREAK_END = '6';
+
+    /** 所属の勤務地が「未選択」のときのID */
+    private const WORK_LOCATION_UNSELECTED = '0';
 
     public function __construct(
         private string $baseUrl,
@@ -73,13 +83,19 @@ class JinjerClient
         $attendances = collect($data)
             ->firstWhere('employee_id', $jinjerEmployeeId)['attendances'] ?? [];
 
+        if (! $attendances) {
+            return [];
+        }
+
+        $schedules = $this->monthlySchedules($jinjerEmployeeId, $month);
         $workingTimes = [];
 
         foreach ($attendances as $attendance) {
-            $workingTime = $this->toWorkingTime($attendance);
+            $date = $attendance['date'] ?? '';
+            $workingTime = $this->toWorkingTime($attendance, $schedules[$date] ?? null);
 
-            if ($workingTime && ! empty($attendance['date'])) {
-                $workingTimes[$attendance['date']] = $workingTime;
+            if ($workingTime && $date !== '') {
+                $workingTimes[$date] = $workingTime;
             }
         }
 
@@ -87,11 +103,59 @@ class JinjerClient
     }
 
     /**
+     * 従業員のその月のスケジュール（日付ごとの始業・終業）。始業・終業が入っていない日は入らない。
+     *
+     * @return array<string, array{start: CarbonImmutable, end: CarbonImmutable}> "Y-m-d" => 始業・終業
+     *
+     * @throws JinjerException
+     */
+    private function monthlySchedules(string $jinjerEmployeeId, CarbonImmutable $month): array
+    {
+        $data = $this->get('/v2/employees/work-schedules', [
+            'month' => $month->format('Y-m'),
+            'employee-ids' => $jinjerEmployeeId,
+        ]);
+
+        $schedules = [];
+
+        foreach (collect($data)->firstWhere('employee_id', $jinjerEmployeeId)['work_schedules'] ?? [] as $row) {
+            $date = $row['date'] ?? '';
+            $start = $row['work_schedule']['start'] ?? '';
+            $end = $row['work_schedule']['end'] ?? '';
+
+            if ($date === '' || $start === '' || $end === '') {
+                continue;
+            }
+
+            $startAt = $this->scheduledAt($date, $start);
+            $endAt = $this->scheduledAt($date, $end);
+
+            $schedules[$date] = [
+                'start' => $startAt,
+                // 夜勤（終業が始業以前の時刻）は翌日の終業
+                'end' => $endAt->lte($startAt) ? $endAt->addDay() : $endAt,
+            ];
+        }
+
+        return $schedules;
+    }
+
+    /** スケジュールの時刻（"9:00:00"）を日時にする。24時以降の表記（"25:00:00"）は翌日になる */
+    private function scheduledAt(string $date, string $time): CarbonImmutable
+    {
+        [$hours, $minutes] = array_map('intval', explode(':', $time.':0'));
+
+        return CarbonImmutable::parse($date)->startOfDay()->addMinutes($hours * 60 + $minutes);
+    }
+
+    /**
      * 1日ぶんの打刻実績から稼働時間を出す。欠勤・出勤か退勤の打刻が無い日は null。
+     * スケジュールがある日は、始業より前の出勤と終業より後の退勤をまるめる。
      *
      * @param  array<string, mixed>  $attendance
+     * @param  array{start: CarbonImmutable, end: CarbonImmutable}|null  $schedule
      */
-    private function toWorkingTime(array $attendance): ?WorkingTime
+    private function toWorkingTime(array $attendance, ?array $schedule): ?WorkingTime
     {
         if (($attendance['is_absent'] ?? false)
             || empty($attendance['attended_at']) || empty($attendance['left_at'])) {
@@ -100,13 +164,27 @@ class JinjerClient
 
         $attendedAt = CarbonImmutable::parse($attendance['attended_at']);
         $leftAt = CarbonImmutable::parse($attendance['left_at']);
-        $breakMinutes = $this->breakMinutes($attendance['stamps'] ?? []);
+        $startedAt = $schedule ? $attendedAt->max($schedule['start']) : $attendedAt;
+        $endedAt = $schedule ? $leftAt->min($schedule['end']) : $leftAt;
+
+        // 勤務がスケジュールとまったく重ならない日は、まるめると0分になる（残業として追加する）
+        if ($endedAt->lt($startedAt)) {
+            $endedAt = $startedAt;
+        }
+
+        $breaks = $this->breaks($attendance['stamps'] ?? []);
+        $breakMinutes = $this->breakMinutes($breaks, $startedAt, $endedAt);
+        $workingMinutes = max(0, (int) $startedAt->diffInMinutes($endedAt) - $breakMinutes);
+        $stampedMinutes = max(0, (int) $attendedAt->diffInMinutes($leftAt) - $this->breakMinutes($breaks, $attendedAt, $leftAt));
 
         return new WorkingTime(
             attendedAt: $attendedAt,
             leftAt: $leftAt,
+            startedAt: $startedAt,
+            endedAt: $endedAt,
             breakMinutes: $breakMinutes,
-            workingMinutes: max(0, (int) $attendedAt->diffInMinutes($leftAt) - $breakMinutes),
+            workingMinutes: $workingMinutes,
+            roundedOffMinutes: max(0, $stampedMinutes - $workingMinutes),
             storeId: isset($attendance['store']['id']) ? (string) $attendance['store']['id'] : null,
         );
     }
@@ -140,6 +218,92 @@ class JinjerClient
     }
 
     /**
+     * ジンジャーの勤務地（勤務地ID順）。従業員の所属に出てくるものだけで、誰も所属していない勤務地は入らない。
+     *
+     * @return array<int, JinjerWorkLocation>
+     *
+     * @throws JinjerException
+     */
+    public function workLocations(): array
+    {
+        $workLocations = [];
+
+        foreach ($this->affiliations() as $affiliations) {
+            foreach ($affiliations as $affiliation) {
+                if ($workLocation = $this->toWorkLocation($affiliation)) {
+                    $workLocations[$workLocation->id] = $workLocation;
+                }
+            }
+        }
+
+        usort($workLocations, fn (JinjerWorkLocation $a, JinjerWorkLocation $b) => strnatcmp($a->id, $b->id));
+
+        return $workLocations;
+    }
+
+    /**
+     * 従業員ごとのいまの勤務地。発令日が今日以前の所属のうち、いちばん新しいもの。
+     * 所属が無い・勤務地が「未選択」の人は入らない。
+     *
+     * @return array<string, JinjerWorkLocation> 従業員ID => 勤務地
+     *
+     * @throws JinjerException
+     */
+    public function employeeWorkLocations(): array
+    {
+        $workLocations = [];
+
+        foreach ($this->affiliations() as $employeeId => $affiliations) {
+            $current = collect($affiliations)
+                ->filter(fn (array $affiliation) => ($affiliation['date_of_issue'] ?? '') <= today()->toDateString())
+                ->sortBy([['date_of_issue', 'asc'], ['id', 'asc']])
+                ->last();
+
+            if ($current && $workLocation = $this->toWorkLocation($current)) {
+                $workLocations[$employeeId] = $workLocation;
+            }
+        }
+
+        return $workLocations;
+    }
+
+    /**
+     * 従業員すべての所属。
+     *
+     * @return array<string, array<int, array<string, mixed>>> 従業員ID => 所属（発令ごと）
+     *
+     * @throws JinjerException
+     */
+    private function affiliations(): array
+    {
+        $affiliations = [];
+
+        for ($page = 1; $page <= self::MAX_EMPLOYEE_PAGES; $page++) {
+            $rows = $this->get('/v1/employees/affiliations', ['page' => (string) $page]);
+
+            if (! $rows) {
+                break;
+            }
+
+            foreach ($rows as $row) {
+                $affiliations[(string) $row['employee_id']] = $row['affiliations'] ?? [];
+            }
+        }
+
+        return $affiliations;
+    }
+
+    /** @param  array<string, mixed>  $affiliation */
+    private function toWorkLocation(array $affiliation): ?JinjerWorkLocation
+    {
+        $id = (string) ($affiliation['work_location']['id'] ?? '');
+
+        return $id === '' || $id === self::WORK_LOCATION_UNSELECTED
+            ? null
+            : new JinjerWorkLocation($id, (string) $affiliation['work_location']['name']);
+    }
+
+    /**
      * 氏名は会社用の氏名（company）を使い、無ければ個人情報の氏名（personal）。
      * 退職日が今日以前、または在籍区分が「退職」なら退職者として扱う。
      *
@@ -169,25 +333,46 @@ class JinjerClient
     }
 
     /**
-     * 休憩の合計（分）。休憩開始と、その次の休憩終了を1組として足す。
-     * 終了の打刻が無い休憩（打刻漏れ）は数えない。
+     * 休憩の一覧。休憩開始と、その次の休憩終了を1組とする。
+     * 終了の打刻が無い休憩（打刻漏れ）は入れない。
      *
      * @param  array<int, array{stamp_type: array{id: string}, stamped_at: string}>  $stamps
+     * @return array<int, array{start: CarbonImmutable, end: CarbonImmutable}>
      */
-    private function breakMinutes(array $stamps): int
+    private function breaks(array $stamps): array
     {
-        $stamps = collect($stamps)->sortBy('stamped_at');
-        $minutes = 0;
+        $breaks = [];
         $breakStartedAt = null;
 
-        foreach ($stamps as $stamp) {
+        foreach (collect($stamps)->sortBy('stamped_at') as $stamp) {
             $type = (string) ($stamp['stamp_type']['id'] ?? '');
 
             if ($type === self::STAMP_BREAK_START) {
                 $breakStartedAt = CarbonImmutable::parse($stamp['stamped_at']);
             } elseif ($type === self::STAMP_BREAK_END && $breakStartedAt) {
-                $minutes += (int) $breakStartedAt->diffInMinutes(CarbonImmutable::parse($stamp['stamped_at']));
+                $breaks[] = ['start' => $breakStartedAt, 'end' => CarbonImmutable::parse($stamp['stamped_at'])];
                 $breakStartedAt = null;
+            }
+        }
+
+        return $breaks;
+    }
+
+    /**
+     * 休憩の合計（分）。$from〜$to に入る分だけ数える。
+     *
+     * @param  array<int, array{start: CarbonImmutable, end: CarbonImmutable}>  $breaks
+     */
+    private function breakMinutes(array $breaks, CarbonImmutable $from, CarbonImmutable $to): int
+    {
+        $minutes = 0;
+
+        foreach ($breaks as $break) {
+            $start = $break['start']->max($from);
+            $end = $break['end']->min($to);
+
+            if ($end->gt($start)) {
+                $minutes += (int) $start->diffInMinutes($end);
             }
         }
 

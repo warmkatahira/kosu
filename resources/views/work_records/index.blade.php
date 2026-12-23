@@ -13,13 +13,10 @@
                 <label for="month" class="sr-only">対象月</label>
                 <input id="month" name="month" type="month" value="{{ $month->format('Y-m') }}"
                        class="rounded-md border border-gray-300 bg-white px-3 py-2">
-                <label for="day" class="sr-only">日</label>
-                <select id="day" name="day" class="rounded-md border border-gray-300 bg-white px-3 py-2">
-                    <option value="">全日</option>
-                    @foreach (range(1, $month->daysInMonth) as $dayOfMonth)
-                        <option value="{{ $dayOfMonth }}" @selected($day?->day === $dayOfMonth)>{{ $month->setDay($dayOfMonth)->isoFormat('D日（ddd）') }}</option>
-                    @endforeach
-                </select>
+                {{-- 従業員を変えても選んだ日はそのまま。月を変えたときは日を外す（下のスクリプト） --}}
+                @if ($day)
+                    <input id="day" type="hidden" name="day" value="{{ $day->day }}">
+                @endif
                 <label for="employee_id" class="sr-only">従業員</label>
                 <select id="employee_id" name="employee_id" class="rounded-md border border-gray-300 bg-white px-3 py-2">
                     <option value="">全従業員</option>
@@ -34,11 +31,71 @@
         </div>
     </div>
 
+    <script>
+        document.getElementById('month').addEventListener('change', () => document.getElementById('day')?.remove());
+    </script>
+
+    {{-- カレンダー（日を押すとその日の実績だけ。もう一度押すと月全体に戻る） --}}
+    @php
+        $calendarQuery = array_filter(['employee_id' => $employeeId]);
+        $today = \Carbon\CarbonImmutable::today();
+        $prevMonth = $month->subMonthNoOverflow();
+        $nextMonth = $month->addMonthNoOverflow();
+    @endphp
+    <div class="grid lg:grid-cols-[22rem_1fr] gap-6 mb-6 items-start">
+    <section class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-4">
+        <div class="flex items-center justify-between mb-3">
+            <a href="{{ route('workRecords.index', $calendarQuery + ['month' => $prevMonth->format('Y-m')]) }}"
+               class="touch-button rounded-md px-3 py-1.5 text-gray-500 hover:bg-primary-light hover:text-primary" aria-label="前の月">‹</a>
+            <a href="{{ route('workRecords.index', $calendarQuery + ['month' => $month->format('Y-m')]) }}"
+               class="font-bold text-primary {{ $day ? 'hover:underline' : '' }}" title="月全体を表示">{{ $month->format('Y年n月') }}</a>
+            <a href="{{ route('workRecords.index', $calendarQuery + ['month' => $nextMonth->format('Y-m')]) }}"
+               class="touch-button rounded-md px-3 py-1.5 text-gray-500 hover:bg-primary-light hover:text-primary" aria-label="次の月">›</a>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center text-xs">
+            @foreach (['日', '月', '火', '水', '木', '金', '土'] as $index => $weekday)
+                <div class="py-1 font-medium {{ $index === 0 ? 'text-red-500' : ($index === 6 ? 'text-blue-500' : 'text-gray-400') }}">{{ $weekday }}</div>
+            @endforeach
+            @for ($blank = 0; $blank < $month->dayOfWeek; $blank++)
+                <div></div>
+            @endfor
+            @foreach (range(1, $month->daysInMonth) as $dayOfMonth)
+                @php
+                    $date = $month->setDay($dayOfMonth);
+                    $count = $dailyCounts->get($date->toDateString(), 0);
+                    $isSelected = $day?->isSameDay($date) ?? false;
+                    $holidayName = $holidays[$date->toDateString()] ?? null;
+                @endphp
+                <a href="{{ route('workRecords.index', $calendarQuery + ['month' => $month->format('Y-m')] + ($isSelected ? [] : ['day' => $dayOfMonth])) }}"
+                   @if ($isSelected) aria-current="date" @endif
+                   @if ($holidayName) title="{{ $holidayName }}" @endif
+                   class="flex flex-col items-center justify-center rounded-lg py-1.5 min-h-12 transition
+                          {{ $isSelected ? 'bg-primary text-white' : 'hover:bg-primary-light' }}
+                          {{ ! $isSelected && $date->isSameDay($today) ? 'ring-2 ring-accent' : '' }}">
+                    <span class="text-sm tabular-nums {{ $isSelected ? 'font-bold' : ($date->isSunday() || $holidayName ? 'text-red-500' : ($date->isSaturday() ? 'text-blue-500' : '')) }}">{{ $dayOfMonth }}</span>
+                    @if ($holidayName)
+                        <span class="max-w-full truncate px-0.5 text-[9px] leading-tight {{ $isSelected ? 'text-white/80' : 'text-red-400' }}">{{ $holidayName }}</span>
+                    @endif
+                    @if ($count > 0)
+                        <span class="text-[10px] leading-none tabular-nums {{ $isSelected ? 'text-white/80' : 'text-teal-dark' }}">{{ $count }}件</span>
+                    @endif
+                </a>
+            @endforeach
+        </div>
+        <p class="mt-3 text-xs text-gray-400">
+            @if ($day)
+                {{ $day->isoFormat('M月D日（ddd）') }} を表示中。<a href="{{ route('workRecords.index', $calendarQuery + ['month' => $month->format('Y-m')]) }}" class="text-primary underline">月全体に戻す</a>
+            @else
+                日を押すと、その日の実績だけを表示します。
+            @endif
+        </p>
+    </section>
+
     {{-- 荷主別の合計 --}}
-    <section class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-5 mb-6">
+    <section class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-5">
         <h2 class="text-sm font-bold text-gray-600 mb-3">荷主別の合計（{{ $day ? $day->isoFormat('YYYY年M月D日（ddd）') : $month->format('Y年n月') }}）</h2>
         @if ($customerTotals->isEmpty())
-            <p class="text-sm text-gray-400">この月の実績はまだありません。</p>
+            <p class="text-sm text-gray-400">{{ $day ? 'この日' : 'この月' }}の実績はまだありません。</p>
         @else
             @php $grandTotal = $customerTotals->sum('total_minutes'); @endphp
             <ul class="space-y-2">
@@ -58,6 +115,7 @@
             <p class="mt-3 pt-3 border-t border-gray-100 text-sm text-right tabular-nums">合計 <span class="font-bold">{{ Minutes::format((int) $grandTotal) }}</span></p>
         @endif
     </section>
+    </div>
 
     {{-- 応援（出した時間＝この拠点の人が他の拠点へ行った時間／受けた時間＝他の拠点の人がこの拠点へ来た時間） --}}
     @php
@@ -120,6 +178,10 @@
                         <td class="px-4 py-3 whitespace-nowrap tabular-nums">
                             {{ Minutes::japanese($record->working_minutes) }}
                             <span class="block text-xs text-gray-400">{{ $record->attended_at->format('H:i') }}〜{{ $record->left_at->format('H:i') }}</span>
+                            {{-- 本人が追加した残業。残業申請と合っているか確かめられるように出す --}}
+                            @if ($record->overtime_minutes > 0)
+                                <span class="mt-1 inline-block rounded-full bg-accent-light px-2 py-0.5 text-xs font-bold text-primary">残業 {{ Minutes::format($record->overtime_minutes) }}</span>
+                            @endif
                         </td>
                         {{-- 内訳を全部並べると行が崩れるので、割り振った荷主の数だけ出す（中身は「修正」で見られる） --}}
                         <td class="px-4 py-3 whitespace-nowrap">
@@ -145,7 +207,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="px-4 py-10 text-center text-gray-400">この月の実績はまだありません。</td></tr>
+                    <tr><td colspan="6" class="px-4 py-10 text-center text-gray-400">{{ $day ? 'この日' : 'この月' }}の実績はまだありません。</td></tr>
                 @endforelse
             </tbody>
         </table>

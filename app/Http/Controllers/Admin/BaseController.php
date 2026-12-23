@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * 拠点マスタ（管理者のみ）。
+ * 勤務地マスタ（管理者のみ）。追加はジンジャーからの取り込みだけ（BaseImportController）。
  */
 class BaseController extends Controller
 {
@@ -20,18 +20,6 @@ class BaseController extends Controller
         $bases = Base::withCount(['users', 'customers', 'employees'])->ordered()->get();
 
         return view('admin.bases.index', compact('bases'));
-    }
-
-    public function create(): View
-    {
-        return view('admin.bases.form', ['base' => new Base(['is_active' => true])]);
-    }
-
-    public function store(Request $request): RedirectResponse
-    {
-        Base::create($this->validateData($request));
-
-        return redirect()->route('admin.bases.index')->with('status', '拠点を登録しました。');
     }
 
     public function edit(Base $base): View
@@ -43,7 +31,7 @@ class BaseController extends Controller
     {
         $base->update($this->validateData($request, $base));
 
-        return redirect()->route('admin.bases.index')->with('status', '拠点を更新しました。');
+        return redirect()->route('admin.bases.index')->with('status', '勤務地を更新しました。');
     }
 
     /** 削除（ユーザー・荷主・従業員がいる拠点は消せない。無効にして使う） */
@@ -60,22 +48,26 @@ class BaseController extends Controller
 
         $base->delete();
 
-        return redirect()->route('admin.bases.index')->with('status', '拠点を削除しました。');
+        return redirect()->route('admin.bases.index')->with('status', '勤務地を削除しました。');
     }
 
     /** @return array<string, mixed> */
-    private function validateData(Request $request, ?Base $base = null): array
+    private function validateData(Request $request, Base $base): array
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            // ジンジャーの勤務地ID（打刻データの store.id）。異動の自動反映に使う。1つの勤務地は1つの拠点にだけ
-            'jinjer_store_id' => ['nullable', 'string', 'max:50', Rule::unique('bases', 'jinjer_store_id')->ignore($base?->id)],
+            // ジンジャーの勤務地ID（所属情報の work_location.id）。拠点の取り込みに使う
+            'jinjer_work_location_id' => ['nullable', 'string', 'max:50', Rule::unique('bases', 'jinjer_work_location_id')->ignore($base->id)],
+            // ジンジャーの打刻グループID（打刻データの store.id）。異動の自動反映に使う。1つの打刻グループは1つの拠点にだけ
+            'jinjer_store_id' => ['nullable', 'string', 'max:50', Rule::unique('bases', 'jinjer_store_id')->ignore($base->id)],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
         ], [
-            'jinjer_store_id.unique' => 'この勤務地IDは、ほかの拠点に設定されています。',
+            'jinjer_work_location_id.unique' => 'この勤務地IDは、ほかの勤務地に設定されています。',
+            'jinjer_store_id.unique' => 'この打刻グループIDは、ほかの勤務地に設定されています。',
         ], [
-            'name' => '拠点名',
-            'jinjer_store_id' => 'ジンジャーの勤務地ID',
+            'name' => '勤務地名',
+            'jinjer_work_location_id' => 'ジンジャーの勤務地ID',
+            'jinjer_store_id' => 'ジンジャーの打刻グループID',
             'sort_order' => '表示順',
         ]) + [
             'sort_order' => (int) $request->input('sort_order', 0),

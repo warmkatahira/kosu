@@ -17,28 +17,35 @@ use Illuminate\View\View;
 /**
  * ジンジャーから従業員を取り込む（拠点責任者・管理者）。
  *
- * ジンジャーの従業員一覧を出し、選んだ人をいまの拠点に登録する。
- * いまの拠点に登録済みの人を選ぶと、氏名をジンジャーに合わせる。
- * 他の拠点に登録済みの人は選べない（異動は管理者が従業員の編集で所属拠点を変える）。
+ * 登録先は、ジンジャーの所属の勤務地と同じ拠点（勤務地IDで突き合わせる）。
+ * 一覧にはいまの拠点の勤務地の人だけを出し、選んだ人を登録する。登録済みの人は氏名を合わせ、
+ * 他の拠点に登録済みの人（ジンジャーで異動した人）は所属をいまの拠点へ移す。
+ * 管理者は、全拠点の従業員をまとめて取り込める。
  */
 class EmployeeImportController extends Controller
 {
+    private const FETCH_ERROR = 'ジンジャーから従業員を取得できませんでした。時間をおいてやり直してください。';
+
     public function __construct(private JinjerClient $jinjer) {}
 
     public function index(Request $request): View
     {
         $base = $this->currentBase($request);
 
-        try {
-            $jinjerEmployees = $this->jinjer->employees();
-        } catch (JinjerException $e) {
-            Log::warning($e->getMessage());
-
+        if ($base->jinjer_work_location_id === null) {
             return view('admin.employees.import', [
                 'base' => $base,
                 'rows' => [],
-                'error' => 'ジンジャーから従業員を取得できませんでした。時間をおいてやり直してください。',
+                'error' => $base->name.' にジンジャーの勤務地IDが設定されていないため、取り込めません。管理者が勤務地マスタで「ジンジャーから取り込む」を行ってください。',
             ]);
+        }
+
+        try {
+            $jinjerEmployees = $this->jinjerEmployeesOf($base);
+        } catch (JinjerException $e) {
+            Log::warning($e->getMessage());
+
+            return view('admin.employees.import', ['base' => $base, 'rows' => [], 'error' => self::FETCH_ERROR]);
         }
 
         $registered = Employee::with('base')
@@ -54,6 +61,7 @@ class EmployeeImportController extends Controller
         return view('admin.employees.import', ['base' => $base, 'rows' => $rows, 'error' => null]);
     }
 
+    /** 選んだ人をいまの拠点に取り込む */
     public function store(Request $request): RedirectResponse
     {
         $base = $this->currentBase($request);
@@ -65,48 +73,123 @@ class EmployeeImportController extends Controller
             'jinjer_ids.required' => '取り込む従業員を選んでください。',
         ]);
 
-        // 選ばれたIDはジンジャーにいる人に限る（氏名もジンジャーの値を使う）
+        // 選ばれたIDは、ジンジャーでこの拠点の勤務地にいる人に限る（氏名もジンジャーの値を使う）
         try {
-            $jinjerEmployees = collect($this->jinjer->employees())
-                ->keyBy(fn (JinjerEmployee $e) => $e->id)
-                ->only($validated['jinjer_ids']);
+            $jinjerEmployees = array_filter(
+                $this->jinjerEmployeesOf($base),
+                fn (JinjerEmployee $e) => in_array($e->id, $validated['jinjer_ids'], true),
+            );
         } catch (JinjerException $e) {
             Log::warning($e->getMessage());
 
-            return back()->with('status', 'ジンジャーから従業員を取得できませんでした。時間をおいてやり直してください。');
+            return back()->with('status', self::FETCH_ERROR);
         }
 
-        $created = 0;
-        $updated = 0;
-        $skipped = 0;
+        $counts = ['created' => 0, 'updated' => 0, 'moved' => 0];
 
-        DB::transaction(function () use ($jinjerEmployees, $base, &$created, &$updated, &$skipped) {
+        DB::transaction(function () use ($jinjerEmployees, $base, &$counts) {
             foreach ($jinjerEmployees as $jinjerEmployee) {
-                $employee = Employee::where('jinjer_employee_id', $jinjerEmployee->id)->first();
-
-                if (! $employee) {
-                    $base->employees()->create([
-                        'jinjer_employee_id' => $jinjerEmployee->id,
-                        'name' => $jinjerEmployee->name,
-                        'is_active' => ! $jinjerEmployee->isRetired,
-                    ]);
-                    $created++;
-                } elseif ($employee->base_id === $base->id) {
-                    $employee->update(['name' => $jinjerEmployee->name]);
-                    $updated++;
-                } else {
-                    $skipped++;
-                }
+                $counts[$this->import($jinjerEmployee, $base)]++;
             }
         });
 
-        $message = "ジンジャーから取り込みました（追加 {$created} 件 ／ 氏名の更新 {$updated} 件）。";
+        return redirect()->route('admin.employees.index')->with('status', $this->message($counts));
+    }
 
-        if ($skipped) {
-            $message .= "他の拠点に登録済みの {$skipped} 件は取り込んでいません。";
+    /** 全拠点の従業員を、それぞれの勤務地の拠点に取り込む（管理者のみ）。未登録の退職者は取り込まない */
+    public function storeAll(): RedirectResponse
+    {
+        try {
+            $jinjerEmployees = $this->jinjer->employees();
+            $workLocations = $this->jinjer->employeeWorkLocations();
+        } catch (JinjerException $e) {
+            Log::warning($e->getMessage());
+
+            return back()->with('status', self::FETCH_ERROR);
+        }
+
+        $bases = Base::whereNotNull('jinjer_work_location_id')->get()->keyBy('jinjer_work_location_id');
+        $registeredIds = Employee::pluck('jinjer_employee_id')->flip();
+        $counts = ['created' => 0, 'updated' => 0, 'moved' => 0];
+        $unassigned = 0;
+
+        DB::transaction(function () use ($jinjerEmployees, $workLocations, $bases, $registeredIds, &$counts, &$unassigned) {
+            foreach ($jinjerEmployees as $jinjerEmployee) {
+                if ($jinjerEmployee->isRetired && ! $registeredIds->has($jinjerEmployee->id)) {
+                    continue;
+                }
+
+                $base = $bases->get(($workLocations[$jinjerEmployee->id] ?? null)?->id);
+
+                if (! $base) {
+                    $unassigned++;
+
+                    continue;
+                }
+
+                $counts[$this->import($jinjerEmployee, $base)]++;
+            }
+        });
+
+        $message = $this->message($counts);
+
+        if ($unassigned) {
+            $message .= "勤務地が未選択か、勤務地マスタに無い {$unassigned} 件は取り込んでいません。";
         }
 
         return redirect()->route('admin.employees.index')->with('status', $message);
+    }
+
+    /**
+     * 1人を拠点に登録する。登録済みなら氏名と所属を合わせる。
+     *
+     * @return 'created'|'updated'|'moved'
+     */
+    private function import(JinjerEmployee $jinjerEmployee, Base $base): string
+    {
+        $employee = Employee::where('jinjer_employee_id', $jinjerEmployee->id)->first();
+
+        if (! $employee) {
+            $base->employees()->create([
+                'jinjer_employee_id' => $jinjerEmployee->id,
+                'name' => $jinjerEmployee->name,
+                'is_active' => ! $jinjerEmployee->isRetired,
+            ]);
+
+            return 'created';
+        }
+
+        $isMoved = $employee->base_id !== $base->id;
+        $employee->update(['name' => $jinjerEmployee->name, 'base_id' => $base->id]);
+
+        return $isMoved ? 'moved' : 'updated';
+    }
+
+    /**
+     * ジンジャーの勤務地がこの拠点の従業員。
+     *
+     * @return array<int, JinjerEmployee>
+     *
+     * @throws JinjerException
+     */
+    private function jinjerEmployeesOf(Base $base): array
+    {
+        if ($base->jinjer_work_location_id === null) {
+            return [];
+        }
+
+        $workLocations = $this->jinjer->employeeWorkLocations();
+
+        return array_values(array_filter(
+            $this->jinjer->employees(),
+            fn (JinjerEmployee $e) => ($workLocations[$e->id] ?? null)?->id === $base->jinjer_work_location_id,
+        ));
+    }
+
+    /** @param  array{created: int, updated: int, moved: int}  $counts */
+    private function message(array $counts): string
+    {
+        return "ジンジャーから取り込みました（追加 {$counts['created']} 件 ／ 異動 {$counts['moved']} 件 ／ 登録済み {$counts['updated']} 件）。";
     }
 
     private function currentBase(Request $request): Base

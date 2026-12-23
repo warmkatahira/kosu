@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * ジンジャーAPIの応答を作る（実際のAPIには投げない）。
- * 形は本物の GET /v2/employees/attendances・/v1/employees に合わせてある。
+ * 形は本物の GET /v2/employees/attendances・/v2/employees/work-schedules・/v1/employees・/v1/employees/affiliations に合わせてある。
  */
 trait FakesJinjer
 {
@@ -25,8 +25,9 @@ trait FakesJinjer
      *
      * @param  array<int, array{0: string, 1: string}>  $breaks  [休憩開始, 休憩終了] の組（"Y-m-d H:i:s"）
      * @param  string  $store  打刻の勤務地ID
+     * @param  array{0: string, 1: string}|null  $schedule  [始業, 終業]（"H:i:s"）。null はスケジュールなし
      */
-    protected function fakeAttendance(string $jinjerEmployeeId, string $date, ?string $attendedAt, ?string $leftAt, array $breaks = [], bool $isAbsent = false, string $store = '1'): void
+    protected function fakeAttendance(string $jinjerEmployeeId, string $date, ?string $attendedAt, ?string $leftAt, array $breaks = [], bool $isAbsent = false, string $store = '1', ?array $schedule = null): void
     {
         $stamps = [];
 
@@ -55,14 +56,22 @@ trait FakesJinjer
                     'stamps' => $stamps,
                 ]],
             ]],
+            'schedules' => $schedule ? [[
+                'employee_id' => $jinjerEmployeeId,
+                'work_schedules' => [[
+                    'date' => $date,
+                    'work_schedule' => ['start' => $schedule[0], 'end' => $schedule[1]],
+                    'break_schedules' => [],
+                ]],
+            ]] : [],
         ]);
     }
 
     /**
      * ジンジャーの各エンドポイントの応答をまとめて差し替える。
      *
-     * @param  array{attendances?: array<int, mixed>, employees?: array<int, array<int, mixed>>}  $data
-     *                                                                                                   employees はページごとの配列（[1ページ目, 2ページ目, ...]）
+     * @param  array{attendances?: array<int, mixed>, schedules?: array<int, mixed>, employees?: array<int, array<int, mixed>>, affiliations?: array<int, array<int, mixed>>}  $data
+     *                                                                                                                                                                                employees・affiliations はページごとの配列（[1ページ目, 2ページ目, ...]）
      */
     protected function fakeJinjer(array $data): void
     {
@@ -83,9 +92,14 @@ trait FakesJinjer
             return match ($path) {
                 '/v2/token' => Http::response(['results' => 'success', 'data' => ['access_token' => 'test-token']]),
                 '/v2/employees/attendances' => Http::response(['results' => 'success', 'data' => $data['attendances'] ?? []]),
+                '/v2/employees/work-schedules' => Http::response(['results' => 'success', 'data' => $data['schedules'] ?? []]),
                 '/v1/employees' => Http::response([
                     'results' => 'success',
                     'data' => $data['employees'][((int) ($query['page'] ?? 1)) - 1] ?? [],
+                ]),
+                '/v1/employees/affiliations' => Http::response([
+                    'results' => 'success',
+                    'data' => $data['affiliations'][((int) ($query['page'] ?? 1)) - 1] ?? [],
                 ]),
                 default => Http::response(['results' => 'failure'], 404),
             };
@@ -104,6 +118,20 @@ trait FakesJinjer
                 'retirement_date' => $retirementDate ?? '',
             ],
             'personal' => [],
+        ];
+    }
+
+    /** @return array<string, mixed> ジンジャーの /v1/employees/affiliations の1人ぶん */
+    protected function jinjerAffiliationRow(string $employeeId, string $workLocationId, string $workLocationName, string $dateOfIssue = '2026-10-01'): array
+    {
+        return [
+            'employee_id' => $employeeId,
+            'affiliations' => [[
+                'id' => '1',
+                'date_of_issue' => $dateOfIssue,
+                'work_location' => ['id' => $workLocationId, 'name' => $workLocationName],
+                'attendance_group' => ['id' => 'SYS', 'name' => 'システム課'],
+            ]],
         ];
     }
 

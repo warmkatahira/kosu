@@ -7,12 +7,24 @@ use App\Models\Customer;
 use App\Models\Employee;
 use App\Models\User;
 use App\Models\WorkRecord;
+use App\Support\Holidays;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class WorkRecordTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            Holidays::SOURCE_URL => Http::response(mb_convert_encoding("国民の祝日・休日月日,国民の祝日・休日名称\r\n2026/10/12,スポーツの日\r\n2026/11/3,文化の日\r\n", 'SJIS-win', 'UTF-8')),
+        ]);
+    }
 
     public function test_manager_sees_records_and_customer_totals_of_the_month(): void
     {
@@ -61,6 +73,29 @@ class WorkRecordTest extends TestCase
             ->streamedContent();
 
         $this->assertStringContainsString('応援：B営業所', $csv);
+    }
+
+    public function test_overtime_is_shown_and_exported(): void
+    {
+        $base = Base::factory()->create();
+        $manager = User::factory()->baseManager()->for($base)->create();
+        $customer = Customer::factory()->for($base)->create();
+        $employee = Employee::factory()->for($base)->create();
+        WorkRecord::factory()->for($employee)
+            ->create(['base_id' => $base->id, 'work_date' => '2026-10-01', 'working_minutes' => 540, 'overtime_minutes' => 60])
+            ->details()->create(['customer_id' => $customer->id, 'minutes' => 540]);
+
+        $this->actingAs($manager)
+            ->get(route('workRecords.index', ['month' => '2026-10']))
+            ->assertOk()
+            ->assertSee('残業 1:00');
+
+        $csv = $this->actingAs($manager)
+            ->get(route('workRecords.export', ['month' => '2026-10']))
+            ->streamedContent();
+
+        $this->assertStringContainsString('うち残業（分）', $csv);
+        $this->assertStringContainsString("540,9,540,60\n", $csv);
     }
 
     public function test_shows_support_sent_and_received(): void
@@ -126,5 +161,17 @@ class WorkRecordTest extends TestCase
             ->streamedContent();
 
         $this->assertSame(2, substr_count($csv, "\n")); // ヘッダー＋1行
+    }
+
+    public function test_calendar_shows_national_holidays_of_the_month(): void
+    {
+        $base = Base::factory()->create();
+        $manager = User::factory()->baseManager()->for($base)->create();
+
+        $this->actingAs($manager)
+            ->get(route('workRecords.index', ['month' => '2026-10']))
+            ->assertOk()
+            ->assertSee('スポーツの日')
+            ->assertDontSee('文化の日');
     }
 }

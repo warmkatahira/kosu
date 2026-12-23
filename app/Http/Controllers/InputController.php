@@ -10,6 +10,7 @@ use App\Models\WorkRecordDetail;
 use App\Support\Jinjer\JinjerClient;
 use App\Support\Jinjer\JinjerException;
 use App\Support\Jinjer\WorkingTime;
+use App\Support\Minutes;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ use Illuminate\View\View;
 
 /**
  * 工数入力。
- * 従業員を選ぶ → ジンジャーから稼働時間を取得 → 荷主に割り振る → 確定（稼働時間を全部割り振るまで確定できない）。
+ * 従業員を選ぶ → ジンジャーから稼働時間を取得（スケジュールに合わせてまるめる） → 残業した人は残業時間を追加 → 荷主に割り振る → 確定（稼働時間を全部割り振るまで確定できない）。
  * 他の拠点へ応援に行った時間は、「応援」タブで応援先の拠点に割り振る。
  *
  * 工数がつく拠点（work_records.base_id）は、その日の打刻の勤務地の拠点（勤務地IDを設定した拠点）。
@@ -110,10 +111,11 @@ class InputController extends Controller
             'tabs' => $tabs,
             'supportBases' => $supportBases,
             'allocations' => $this->initialAllocations($record),
+            'overtimeMinutes' => $workingTime ? $this->initialOvertime($record, $workingTime) : 0,
         ]);
     }
 
-    /** 確定（割り振りの合計がジンジャーの稼働時間とぴったり同じときだけ保存する） */
+    /** 確定（割り振りの合計が稼働時間＋追加した残業とぴったり同じときだけ保存する） */
     public function store(Request $request, Employee $employee): RedirectResponse
     {
         $base = $this->currentBase($request);
@@ -130,9 +132,11 @@ class InputController extends Controller
             'allocations.*' => ['required', 'integer', 'min:0', 'max:1440'],
             'supports' => ['nullable', 'array'],
             'supports.*' => ['required', 'integer', 'min:0', 'max:1440'],
+            'overtime_minutes' => ['nullable', 'integer', 'min:0', 'multiple_of:'.WorkingTime::OVERTIME_UNIT_MINUTES],
         ], [], [
             'allocations.*' => '時間',
             'supports.*' => '時間',
+            'overtime_minutes' => '残業時間',
         ]);
 
         // 稼働時間は画面から受け取らず、確定する時点でジンジャーから取り直す
@@ -153,19 +157,27 @@ class InputController extends Controller
             ]);
         }
 
+        $overtimeMinutes = $request->integer('overtime_minutes');
+
+        if ($overtimeMinutes > $workingTime->maxOvertimeMinutes()) {
+            throw ValidationException::withMessages([
+                'overtime_minutes' => '残業時間は、打刻の範囲内（'.Minutes::japanese($workingTime->maxOvertimeMinutes()).'まで）で追加してください。',
+            ]);
+        }
+
         // 荷主・応援先は、工数がつく拠点（その日の打刻の勤務地の拠点）で確かめる
         $recordBase = $this->recordBase($base, $workingTime);
         [$allocations, $supports] = $this->validatedAllocations($request, $recordBase);
 
         $total = array_sum($allocations) + array_sum($supports);
 
-        if ($total !== $workingTime->workingMinutes) {
+        if ($total !== $workingTime->workingMinutes + $overtimeMinutes) {
             throw ValidationException::withMessages([
                 'allocations' => '割り振った時間の合計が稼働時間と一致しません。すべての時間を割り振ってください。',
             ]);
         }
 
-        DB::transaction(fn () => $this->saveRecord($request, $employee, $recordBase, $date, $workingTime, $allocations, $supports));
+        DB::transaction(fn () => $this->saveRecord($request, $employee, $recordBase, $date, $workingTime, $overtimeMinutes, $allocations, $supports));
 
         return redirect()
             ->route('input.index', ['date' => $date->toDateString()])
@@ -224,12 +236,23 @@ class InputController extends Controller
     }
 
     /**
+     * 追加した残業の初期値（分）。入力エラーで戻ったときは入力したもの、そうでなければ前回の確定内容。
+     * 打刻が直されて上限が下がったときは、上限までにする。
+     */
+    private function initialOvertime(?WorkRecord $record, WorkingTime $workingTime): int
+    {
+        $minutes = (int) old('overtime_minutes', $record?->overtime_minutes ?? 0);
+
+        return max(0, min($minutes, $workingTime->maxOvertimeMinutes()));
+    }
+
+    /**
      * 実績と内訳を保存する。修正のときは内訳を入れ替える。
      *
      * @param  array<int, int>  $allocations  荷主ID => 分
      * @param  array<int, int>  $supports  応援先の拠点ID => 分
      */
-    private function saveRecord(Request $request, Employee $employee, Base $base, CarbonImmutable $date, WorkingTime $workingTime, array $allocations, array $supports): void
+    private function saveRecord(Request $request, Employee $employee, Base $base, CarbonImmutable $date, WorkingTime $workingTime, int $overtimeMinutes, array $allocations, array $supports): void
     {
         $record = WorkRecord::updateOrCreate(
             ['employee_id' => $employee->id, 'work_date' => $date->toDateString()],
@@ -238,7 +261,8 @@ class InputController extends Controller
                 'attended_at' => $workingTime->attendedAt,
                 'left_at' => $workingTime->leftAt,
                 'break_minutes' => $workingTime->breakMinutes,
-                'working_minutes' => $workingTime->workingMinutes,
+                'working_minutes' => $workingTime->workingMinutes + $overtimeMinutes,
+                'overtime_minutes' => $overtimeMinutes,
                 'confirmed_by' => $request->user()->id,
                 'confirmed_at' => now(),
             ],

@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * 拠点モデル。
  */
-#[Fillable(['name', 'jinjer_store_id', 'sort_order', 'is_active'])]
+#[Fillable(['name', 'jinjer_work_location_id', 'jinjer_store_id', 'sort_order', 'is_active'])]
 class Base extends Model
 {
     /** @use HasFactory<BaseFactory> */

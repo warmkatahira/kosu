@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Base;
 use App\Models\WorkRecord;
 use App\Models\WorkRecordDetail;
+use App\Support\Holidays;
 use App\Support\Minutes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,9 +53,18 @@ class WorkRecordController extends Controller
             ->get();
         $fromBases = Base::whereIn('id', $supportInTotals->pluck('from_base_id'))->get()->keyBy('id');
 
+        // カレンダーに出す日ごとの件数（日の絞り込みは使わず、その月全体）
+        $dailyCounts = $this->recordsQuery($base, $month, null, $employeeId)
+            ->selectRaw('work_date, COUNT(*) as record_count')
+            ->groupBy('work_date')
+            ->get()
+            ->mapWithKeys(fn (WorkRecord $record) => [$record->work_date->toDateString() => (int) $record->record_count]);
+
+        $holidays = Holidays::inMonth($month->format('Y-m'));
+
         $employees = $base->employees()->ordered()->get();
 
-        return view('work_records.index', compact('base', 'month', 'day', 'employeeId', 'records', 'customerTotals', 'supportInTotals', 'fromBases', 'employees'));
+        return view('work_records.index', compact('base', 'month', 'day', 'employeeId', 'records', 'customerTotals', 'supportInTotals', 'fromBases', 'dailyCounts', 'holidays', 'employees'));
     }
 
     /** 内訳1行＝1レコードのCSV（Excel対応のBOM付きUTF-8） */
@@ -74,7 +84,7 @@ class WorkRecordController extends Controller
         return response()->streamDownload(function () use ($records) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['勤務日', 'ジンジャー従業員ID', '従業員名', '荷主', '時間（分）', '時間（h）', '稼働時間（分）']);
+            fputcsv($out, ['勤務日', 'ジンジャー従業員ID', '従業員名', '荷主', '時間（分）', '時間（h）', '稼働時間（分）', 'うち残業（分）']);
 
             foreach ($records as $record) {
                 foreach ($record->details as $detail) {
@@ -86,6 +96,7 @@ class WorkRecordController extends Controller
                         $detail->minutes,
                         Minutes::toHours($detail->minutes),
                         $record->working_minutes,
+                        $record->overtime_minutes,
                     ]);
                 }
             }
