@@ -75,7 +75,7 @@ class WorkRecordTest extends TestCase
         $this->assertStringContainsString('応援：B営業所', $csv);
     }
 
-    public function test_overtime_is_shown_and_exported(): void
+    public function test_overtime_is_shown_but_not_exported(): void
     {
         $base = Base::factory()->create();
         $manager = User::factory()->baseManager()->for($base)->create();
@@ -94,8 +94,9 @@ class WorkRecordTest extends TestCase
             ->get(route('workRecords.export', ['month' => '2026-10']))
             ->streamedContent();
 
-        $this->assertStringContainsString('うち残業（分）', $csv);
-        $this->assertStringContainsString("540,9,540,60\n", $csv);
+        $this->assertStringNotContainsString('残業', $csv);
+        $this->assertStringNotContainsString('稼働時間', $csv);
+        $this->assertStringContainsString(",540,9\n", $csv);
     }
 
     public function test_shows_support_sent_and_received(): void

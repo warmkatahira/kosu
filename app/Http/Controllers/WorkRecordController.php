@@ -84,7 +84,7 @@ class WorkRecordController extends Controller
         return response()->streamDownload(function () use ($records) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['勤務日', 'ジンジャー従業員ID', '従業員名', '荷主', '時間（分）', '時間（h）', '稼働時間（分）', 'うち残業（分）']);
+            fputcsv($out, ['勤務日', 'ジンジャー従業員ID', '従業員名', '荷主', '時間（分）', '時間（h）']);
 
             foreach ($records as $record) {
                 foreach ($record->details as $detail) {
@@ -95,8 +95,6 @@ class WorkRecordController extends Controller
                         $detail->label(),
                         $detail->minutes,
                         Minutes::toHours($detail->minutes),
-                        $record->working_minutes,
-                        $record->overtime_minutes,
                     ]);
                 }
             }
