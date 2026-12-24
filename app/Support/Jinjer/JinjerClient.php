@@ -16,9 +16,10 @@ use Illuminate\Support\Facades\Http;
  * 2. GET /v2/employees/attendances?month=YYYY-MM&employee-ids=XXXX で、その月の打刻実績を取る。
  *    日付だけで取る指定は無いので、月で取ってから該当日を探す（夜間の打刻取り込みは月ぶんをまとめて使う）。
  *
- * 3. GET /v2/employees/work-schedules?month=YYYY-MM&employee-ids=XXXX で、その月のスケジュール（始業・終業）を取る。
+ * 3. GET /v2/employees/work-schedules?month=YYYY-MM&employee-ids=XXXX で、その月のスケジュール（始業・終業・休憩の予定）を取る。
  *
- * ジンジャーの打刻実績には「労働時間」の項目が無いため、出勤・退勤・休憩の打刻とスケジュールから計算する（WorkingTime）。
+ * ジンジャーの打刻実績には「労働時間」の項目が無いため、出勤・退勤の打刻とスケジュールから計算する（WorkingTime）。
+ * 休憩は、スケジュールの休憩の予定から引く。休憩の予定が無い日（スケジュールが無い日を含む）は、休憩の打刻から引く。
  * ジンジャーが計算した労働時間は、日締めをするかファイルに出力しないと取れない。残業申請を取るAPIは見つかっていない。
  *
  * 4. GET /v1/employees?page=N で従業員の一覧を取る（1ページ10人。空のページが返るまで続ける）。
@@ -103,9 +104,9 @@ class JinjerClient
     }
 
     /**
-     * 従業員のその月のスケジュール（日付ごとの始業・終業）。始業・終業が入っていない日は入らない。
+     * 従業員のその月のスケジュール（日付ごとの始業・終業・休憩の予定）。始業・終業が入っていない日は入らない。
      *
-     * @return array<string, array{start: CarbonImmutable, end: CarbonImmutable}> "Y-m-d" => 始業・終業
+     * @return array<string, array{start: CarbonImmutable, end: CarbonImmutable, breaks: array<int, array{start: CarbonImmutable, end: CarbonImmutable}>}> "Y-m-d" => スケジュール
      *
      * @throws JinjerException
      */
@@ -129,15 +130,52 @@ class JinjerClient
 
             $startAt = $this->scheduledAt($date, $start);
             $endAt = $this->scheduledAt($date, $end);
+            // 夜勤（終業が始業以前の時刻）は翌日の終業
+            $endAt = $endAt->lte($startAt) ? $endAt->addDay() : $endAt;
 
             $schedules[$date] = [
                 'start' => $startAt,
-                // 夜勤（終業が始業以前の時刻）は翌日の終業
-                'end' => $endAt->lte($startAt) ? $endAt->addDay() : $endAt,
+                'end' => $endAt,
+                'breaks' => $this->scheduledBreaks($date, $row['break_schedules'] ?? [], $startAt, $endAt),
             ];
         }
 
         return $schedules;
+    }
+
+    /**
+     * スケジュールの休憩の予定。開始・終了のどちらかが入っていないものは入れない。
+     *
+     * @param  array<int, array{start?: string, end?: string}>  $rows
+     * @return array<int, array{start: CarbonImmutable, end: CarbonImmutable}>
+     */
+    private function scheduledBreaks(string $date, array $rows, CarbonImmutable $scheduleStart, CarbonImmutable $scheduleEnd): array
+    {
+        $breaks = [];
+
+        foreach ($rows as $row) {
+            $start = $row['start'] ?? '';
+            $end = $row['end'] ?? '';
+
+            if ($start === '' || $end === '') {
+                continue;
+            }
+
+            $startAt = $this->scheduledAt($date, $start);
+            $endAt = $this->scheduledAt($date, $end);
+
+            // 夜勤で、始業より前の時刻の休憩（22:00始業の 1:00 など）は翌日の休憩
+            if ($startAt->lt($scheduleStart) && $startAt->addDay()->lt($scheduleEnd)) {
+                $startAt = $startAt->addDay();
+            }
+
+            $breaks[] = [
+                'start' => $startAt,
+                'end' => $endAt->lte($startAt) ? $endAt->addDay() : $endAt,
+            ];
+        }
+
+        return $breaks;
     }
 
     /** スケジュールの時刻（"9:00:00"）を日時にする。24時以降の表記（"25:00:00"）は翌日になる */
@@ -151,9 +189,10 @@ class JinjerClient
     /**
      * 1日ぶんの打刻実績から稼働時間を出す。欠勤・出勤か退勤の打刻が無い日は null。
      * スケジュールがある日は、始業より前の出勤と終業より後の退勤をまるめる。
+     * 休憩は、休憩の予定があれば予定、無ければ打刻のうち、勤務と重なる分を引く。
      *
      * @param  array<string, mixed>  $attendance
-     * @param  array{start: CarbonImmutable, end: CarbonImmutable}|null  $schedule
+     * @param  array{start: CarbonImmutable, end: CarbonImmutable, breaks: array<int, array{start: CarbonImmutable, end: CarbonImmutable}>}|null  $schedule
      */
     private function toWorkingTime(array $attendance, ?array $schedule): ?WorkingTime
     {
@@ -172,7 +211,7 @@ class JinjerClient
             $endedAt = $startedAt;
         }
 
-        $breaks = $this->breaks($attendance['stamps'] ?? []);
+        $breaks = ($schedule['breaks'] ?? []) ?: $this->stampedBreaks($attendance['stamps'] ?? []);
         $breakMinutes = $this->breakMinutes($breaks, $startedAt, $endedAt);
         $workingMinutes = max(0, (int) $startedAt->diffInMinutes($endedAt) - $breakMinutes);
         $stampedMinutes = max(0, (int) $attendedAt->diffInMinutes($leftAt) - $this->breakMinutes($breaks, $attendedAt, $leftAt));
@@ -332,13 +371,13 @@ class JinjerClient
     }
 
     /**
-     * 休憩の一覧。休憩開始と、その次の休憩終了を1組とする。
+     * 打刻された休憩の一覧。休憩開始と、その次の休憩終了を1組とする。
      * 終了の打刻が無い休憩（打刻漏れ）は入れない。
      *
      * @param  array<int, array{stamp_type: array{id: string}, stamped_at: string}>  $stamps
      * @return array<int, array{start: CarbonImmutable, end: CarbonImmutable}>
      */
-    private function breaks(array $stamps): array
+    private function stampedBreaks(array $stamps): array
     {
         $breaks = [];
         $breakStartedAt = null;

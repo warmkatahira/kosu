@@ -375,9 +375,9 @@ class WorkInputTest extends TestCase
     /** 08:03〜19:00 の打刻で、スケジュールは 9:00〜18:00、休憩60分 ＝ まるめて稼働480分 */
     private function fakeOvertimeDay(): void
     {
-        $this->fakeAttendance('0134', '2026-10-12', '2026-10-12 08:03:00', '2026-10-12 19:00:00', [
-            ['2026-10-12 12:00:00', '2026-10-12 13:00:00'],
-        ], schedule: ['9:00:00', '18:00:00']);
+        $this->fakeAttendance('0134', '2026-10-12', '2026-10-12 08:03:00', '2026-10-12 19:00:00', schedule: ['9:00:00', '18:00:00'], breakSchedules: [
+            ['12:00:00', '13:00:00'],
+        ]);
     }
 
     private function confirmedRecord(Customer $customer): WorkRecord

@@ -45,6 +45,19 @@ class CheckAttendancesTest extends TestCase
         $this->assertSame(540, $employee->attendances()->whereDate('work_date', '2026-10-22')->value('working_minutes'));
     }
 
+    public function test_scheduled_break_is_deducted_from_imported_working_time(): void
+    {
+        $employee = Employee::factory()->create(['jinjer_employee_id' => '0134']);
+        $this->fakeAttendance('0134', '2026-10-22', '2026-10-22 10:10:00', '2026-10-22 18:00:00',
+            schedule: ['9:00:00', '18:00:00'], breakSchedules: [['10:00:00', '10:15:00']]);
+
+        $this->artisan('kosu:check-attendances')->assertSuccessful();
+
+        $attendance = $employee->attendances()->sole();
+        $this->assertSame(5, $attendance->break_minutes);
+        $this->assertSame(465, $attendance->working_minutes);
+    }
+
     public function test_calls_api_for_each_month_in_the_period(): void
     {
         Carbon::setTestNow('2026-10-05 03:00:00'); // 9/25〜10/4

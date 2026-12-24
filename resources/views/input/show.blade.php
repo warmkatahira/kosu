@@ -149,7 +149,7 @@
             {{-- 右（タブレット縦・スマホでは下）：稼働時間と割り振りの状況、確定 --}}
             <aside class="lg:sticky lg:top-[4.25rem] self-start space-y-3">
                 <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-3">
-                    {{-- ジンジャーの打刻（出勤・退勤・休憩）。稼働時間は、これをスケジュールに合わせてまるめて計算している --}}
+                    {{-- ジンジャーの打刻（出勤・退勤）と、引いた休憩（休憩の予定か、無ければ打刻）。稼働時間は、打刻をスケジュールに合わせてまるめて計算している --}}
                     <dl class="flex justify-around gap-2 rounded-lg bg-paper px-2 py-1.5 mb-2 text-sm">
                         <div class="flex items-baseline gap-1.5">
                             <dt class="text-xs text-gray-500">出勤</dt>

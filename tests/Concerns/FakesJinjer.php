@@ -25,8 +25,9 @@ trait FakesJinjer
      *
      * @param  array<int, array{0: string, 1: string}>  $breaks  [休憩開始, 休憩終了] の組（"Y-m-d H:i:s"）
      * @param  array{0: string, 1: string}|null  $schedule  [始業, 終業]（"H:i:s"）。null はスケジュールなし
+     * @param  array<int, array{0: string, 1: string}>  $breakSchedules  スケジュールの休憩の予定（[開始, 終了] の組。"H:i:s"）
      */
-    protected function fakeAttendance(string $jinjerEmployeeId, string $date, ?string $attendedAt, ?string $leftAt, array $breaks = [], bool $isAbsent = false, ?array $schedule = null): void
+    protected function fakeAttendance(string $jinjerEmployeeId, string $date, ?string $attendedAt, ?string $leftAt, array $breaks = [], bool $isAbsent = false, ?array $schedule = null, array $breakSchedules = []): void
     {
         $stamps = [];
 
@@ -60,7 +61,11 @@ trait FakesJinjer
                 'work_schedules' => [[
                     'date' => $date,
                     'work_schedule' => ['start' => $schedule[0], 'end' => $schedule[1]],
-                    'break_schedules' => [],
+                    'break_schedules' => array_map(
+                        fn (array $break, int $index) => ['number' => $index + 1, 'start' => $break[0], 'end' => $break[1]],
+                        $breakSchedules,
+                        array_keys($breakSchedules),
+                    ),
                 ]],
             ]] : [],
         ]);
