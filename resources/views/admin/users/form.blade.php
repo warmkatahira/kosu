@@ -64,12 +64,37 @@
 
         <div class="flex flex-col gap-3">
             @include('admin.partials.toggle', ['name' => 'is_active', 'label' => '有効にする（オフにするとログインできません）', 'checked' => old('is_active', $user->is_active)])
+            <p class="text-xs text-gray-400" data-admin-active-hint hidden>管理者は無効にできません。</p>
             @include('admin.partials.toggle', ['name' => 'can_view_analysis', 'label' => '分析を見られる（権限に関係なく、オンにした人だけメニューに「分析」が出ます）', 'checked' => old('can_view_analysis', $user->can_view_analysis)])
         </div>
         @include('admin.partials.form-buttons', ['cancel' => route('admin.users.index')])
     </form>
 
     <script>
+        // 管理者は無効にできないので、権限が管理者の間は「有効にする」をオンのまま動かせなくする
+        (() => {
+            const role = document.getElementById('role');
+            const active = document.querySelector('input[type="checkbox"][name="is_active"]');
+            const hint = document.querySelector('[data-admin-active-hint]');
+            const isAdmin = () => role.value === @js(\App\Models\User::ROLE_ADMIN);
+
+            const sync = () => {
+                if (isAdmin()) {
+                    active.checked = true;
+                }
+                hint.hidden = ! isAdmin();
+                active.closest('label').classList.toggle('opacity-40', isAdmin());
+            };
+
+            role.addEventListener('change', sync);
+            active.addEventListener('click', (e) => {
+                if (isAdmin()) {
+                    e.preventDefault();
+                }
+            });
+            sync();
+        })();
+
         // 所属拠点に選んだ拠点は「ほかに見られる拠点」から外して、薄く出す
         (() => {
             const select = document.getElementById('base_id');

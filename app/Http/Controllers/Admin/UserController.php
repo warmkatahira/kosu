@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -155,6 +156,7 @@ class UserController extends Controller
 
     /**
      * パスワードは新規では自動で発行し、編集では入力したときだけ変える。
+     * 管理者は無効にできない（ログインできなくなり、ユーザー管理を開けなくなるのを防ぐ）。
      * 所属拠点は全員必須（管理者も「所属拠点なし＝全拠点」にはしない）。
      * ほかに見られる拠点は複数選べる（所属拠点と同じものは外す）。
      *
@@ -186,6 +188,12 @@ class UserController extends Controller
             'additional_base_ids.*' => 'ほかに見られる拠点',
             'password' => 'パスワード',
         ]);
+
+        if ($data['role'] === User::ROLE_ADMIN && ! $request->boolean('is_active')) {
+            throw ValidationException::withMessages([
+                'is_active' => '管理者は無効にできません。無効にするときは、先に権限を管理者以外に変えてください。',
+            ]);
+        }
 
         if (empty($data['password'])) {
             unset($data['password']);

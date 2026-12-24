@@ -284,6 +284,25 @@ class AccessTest extends TestCase
         }
     }
 
+    public function test_admin_role_user_cannot_be_deactivated(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $other = User::factory()->admin()->create(['login_id' => 'other']);
+        $data = ['name' => '管理者', 'login_id' => 'other', 'base_id' => $other->base_id, 'is_active' => '0'];
+
+        $this->actingAs($admin);
+        $this->put(route('admin.users.update', $other), [...$data, 'role' => User::ROLE_ADMIN])->assertSessionHasErrors('is_active');
+        $this->put(route('admin.users.update', $admin), [...$data, 'login_id' => 'me', 'role' => User::ROLE_ADMIN])->assertSessionHasErrors('is_active');
+        $this->post(route('admin.users.store'), [...$data, 'login_id' => 'new', 'role' => User::ROLE_ADMIN])->assertSessionHasErrors('is_active');
+        $this->assertTrue($other->fresh()->is_active);
+        $this->assertTrue($admin->fresh()->is_active);
+        $this->assertDatabaseMissing('users', ['login_id' => 'new']);
+
+        // 権限を管理者以外に変えれば無効にできる
+        $this->put(route('admin.users.update', $other), [...$data, 'role' => User::ROLE_GENERAL])->assertSessionHasNoErrors();
+        $this->assertFalse($other->fresh()->is_active);
+    }
+
     public function test_admin_can_turn_on_analysis_for_user(): void
     {
         $user = User::factory()->create();
