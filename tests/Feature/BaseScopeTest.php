@@ -80,13 +80,39 @@ class BaseScopeTest extends TestCase
         $this->actingAs($this->manager);
 
         $this->post(route('admin.customers.store'), ['name' => '新しい荷主', 'is_active' => '1']);
-        // 拠点を指定してきても自拠点に入る
-        $this->post(route('admin.employees.store'), ['name' => '新しい従業員', 'jinjer_employee_id' => '5555', 'base_id' => $this->otherBase->id, 'is_active' => '1']);
         $this->post(route('admin.customer-tabs.store'), ['name' => '新しいタブ']);
 
         $this->assertDatabaseHas('customers', ['name' => '新しい荷主', 'base_id' => $this->myBase->id]);
-        $this->assertDatabaseHas('employees', ['name' => '新しい従業員', 'base_id' => $this->myBase->id]);
         $this->assertDatabaseHas('customer_tabs', ['name' => '新しいタブ', 'base_id' => $this->myBase->id]);
+    }
+
+    public function test_manager_cannot_move_employee_to_other_base(): void
+    {
+        $employee = Employee::factory()->for($this->myBase)->create();
+
+        // 拠点を指定してきても自拠点のまま
+        $this->actingAs($this->manager)
+            ->put(route('admin.employees.update', $employee), ['name' => '変更後', 'jinjer_employee_id' => '5555', 'base_id' => $this->otherBase->id, 'is_active' => '1'])
+            ->assertRedirect(route('admin.employees.index'));
+
+        $this->assertDatabaseHas('employees', ['id' => $employee->id, 'name' => '変更後', 'base_id' => $this->myBase->id]);
+    }
+
+    public function test_only_admin_can_add_employee_by_hand(): void
+    {
+        $data = ['name' => '新しい従業員', 'jinjer_employee_id' => '5555', 'base_id' => $this->otherBase->id, 'is_active' => '1'];
+
+        $this->actingAs($this->manager);
+        $this->get(route('admin.employees.index'))->assertOk()->assertDontSee('新規従業員');
+        $this->get(route('admin.employees.create'))->assertForbidden();
+        $this->post(route('admin.employees.store'), $data)->assertForbidden();
+        $this->assertDatabaseMissing('employees', ['jinjer_employee_id' => '5555']);
+
+        $this->actingAs(User::factory()->admin()->for($this->myBase)->create());
+        $this->get(route('admin.employees.index'))->assertOk()->assertSee('新規従業員');
+        $this->get(route('admin.employees.create'))->assertOk();
+        $this->post(route('admin.employees.store'), $data)->assertRedirect(route('admin.employees.index'));
+        $this->assertDatabaseHas('employees', ['jinjer_employee_id' => '5555', 'base_id' => $this->otherBase->id]);
     }
 
     public function test_tab_cannot_include_other_base_customers(): void

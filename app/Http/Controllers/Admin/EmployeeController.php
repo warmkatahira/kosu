@@ -12,7 +12,7 @@ use Illuminate\View\View;
 
 /**
  * 従業員マスタ（拠点責任者・管理者。いまの拠点の従業員だけ）。
- * 管理者は所属拠点を変えられる（異動）。
+ * 手入力での新規登録と、所属拠点の変更（異動）は管理者だけができる。
  */
 class EmployeeController extends Controller
 {

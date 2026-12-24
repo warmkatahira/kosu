@@ -9,7 +9,9 @@
         // ジンジャーのロゴは白地で見えるように、白いボタンにする
         'actions' => '<a href="'.route('admin.employees.import').'" class="touch-button inline-flex items-center gap-2 bg-white hover:bg-gray-50 text-primary text-sm font-bold pl-3 pr-4 py-1.5 rounded-md ring-1 ring-black/10 shadow-sm hover:shadow-md transition">'
             .'<img src="/images/jinjer.png" alt="ジンジャー" class="h-7 w-auto">から取り込む</a>'
-            .'<a href="'.route('admin.employees.create').'" class="bg-primary hover:bg-primary-dark text-white text-sm px-4 py-2 rounded-md">＋ 新規従業員</a>',
+            .(auth()->user()->isAdmin()
+                ? '<a href="'.route('admin.employees.create').'" class="bg-primary hover:bg-primary-dark text-white text-sm px-4 py-2 rounded-md">＋ 新規従業員</a>'
+                : ''),
     ])
 
     <div class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 overflow-x-auto">

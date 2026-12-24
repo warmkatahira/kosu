@@ -65,7 +65,10 @@ Route::middleware('auth')->group(function () {
                 // 全拠点の従業員を、それぞれの勤務地の拠点にまとめて取り込む（管理者のみ）
                 Route::post('employees-import-all', [EmployeeImportController::class, 'storeAll'])
                     ->middleware('role:admin')->name('employees.import.storeAll');
-                Route::resource('employees', EmployeeController::class)->except('show');
+                // 手入力での新規登録は管理者のみ（拠点責任者はジンジャーから取り込む）
+                Route::resource('employees', EmployeeController::class)
+                    ->except('show')
+                    ->middlewareFor(['create', 'store'], 'role:admin');
 
                 // 工数入力画面の荷主タブ。タブの並びとタブの中の荷主の並びはドラッグで変える
                 Route::post('customer-tabs-order', [CustomerTabController::class, 'reorder'])->name('customer-tabs.reorder');
