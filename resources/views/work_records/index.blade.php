@@ -11,7 +11,7 @@
         <div class="flex flex-wrap items-center gap-2">
             <form method="GET" action="{{ route('workRecords.index') }}" data-auto-submit class="flex flex-wrap items-center gap-2">
                 <label for="month" class="sr-only">対象月</label>
-                <input id="month" name="month" type="month" value="{{ $month->format('Y-m') }}"
+                <input id="month" name="month" type="month" autocomplete="off" value="{{ $month->format('Y-m') }}"
                        class="rounded-md border border-gray-300 bg-white px-3 py-2">
                 {{-- 従業員を変えても選んだ日はそのまま。月を変えたときは日を外す（下のスクリプト） --}}
                 @if ($day)

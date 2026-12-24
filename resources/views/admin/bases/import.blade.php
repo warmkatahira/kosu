@@ -21,7 +21,7 @@
 
             <div class="flex flex-wrap items-center gap-4 mb-3 text-sm">
                 <label class="inline-flex items-center gap-2">
-                    <input type="checkbox" id="check-all" class="accent-primary w-4 h-4">
+                    <input type="checkbox" autocomplete="off" id="check-all" class="accent-primary w-4 h-4">
                     すべて選ぶ
                 </label>
             </div>
@@ -40,7 +40,7 @@
                         @forelse ($rows as ['workLocation' => $workLocation, 'base' => $base])
                             <tr>
                                 <td class="px-4 py-3">
-                                    <input type="checkbox" name="work_location_ids[]" value="{{ $workLocation->id }}" class="accent-primary w-4 h-4"
+                                    <input type="checkbox" autocomplete="off" name="work_location_ids[]" value="{{ $workLocation->id }}" class="accent-primary w-4 h-4"
                                            @checked(in_array($workLocation->id, (array) old('work_location_ids', []), true))
                                            aria-label="{{ $workLocation->name }} を選ぶ">
                                 </td>

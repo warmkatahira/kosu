@@ -24,7 +24,7 @@
                 <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     @foreach ($customers as $customer)
                         <label class="flex items-center gap-2 rounded-lg ring-1 ring-gray-200 px-3 py-2 text-sm cursor-pointer has-checked:bg-primary-light has-checked:ring-primary">
-                            <input type="checkbox" name="customer_ids[]" value="{{ $customer->id }}" class="accent-primary"
+                            <input type="checkbox" autocomplete="off" name="customer_ids[]" value="{{ $customer->id }}" class="accent-primary"
                                    @checked(in_array($customer->id, $checkedIds, true))>
                             <span class="{{ $customer->is_active ? '' : 'text-gray-400' }}">{{ $customer->name }}{{ $customer->is_active ? '' : '（無効）' }}</span>
                         </label>

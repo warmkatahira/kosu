@@ -31,7 +31,7 @@
                 <label data-dropzone
                        class="flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-gray-300 bg-paper/50 px-4 py-8 text-center cursor-pointer transition
                               hover:border-primary/60 [&.is-dragover]:border-primary [&.is-dragover]:bg-primary-light [&.is-filled]:border-teal [&.is-filled]:bg-teal-light">
-                    <input type="file" name="csv" accept=".csv,text/csv" required class="sr-only">
+                    <input type="file" autocomplete="off" name="csv" accept=".csv,text/csv" required class="sr-only">
                     <svg class="w-8 h-8 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>

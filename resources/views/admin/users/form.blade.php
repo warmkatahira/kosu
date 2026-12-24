@@ -44,7 +44,7 @@
                 @foreach ($bases as $base)
                     <label data-base-id="{{ $base->id }}"
                            class="flex items-center gap-2 rounded-lg ring-1 ring-gray-200 px-3 py-2 text-sm cursor-pointer has-checked:bg-primary-light has-checked:ring-primary">
-                        <input type="checkbox" name="additional_base_ids[]" value="{{ $base->id }}" class="accent-primary"
+                        <input type="checkbox" autocomplete="off" name="additional_base_ids[]" value="{{ $base->id }}" class="accent-primary"
                                @checked(in_array($base->id, $checkedBaseIds, true))>
                         <span class="{{ $base->is_active ? '' : 'text-gray-400' }}">{{ $base->name }}{{ $base->is_active ? '' : '（無効）' }}</span>
                     </label>
@@ -54,8 +54,8 @@
         </fieldset>
 
         <div class="grid sm:grid-cols-2 gap-4">
-            @include('admin.partials.field', ['name' => 'password', 'label' => 'パスワード', 'type' => 'password', 'value' => '', 'required' => ! $user->exists, 'hint' => $user->exists ? '変えるときだけ入力（半角英数字8文字以上）' : '半角英数字8文字以上', 'attrs' => 'autocomplete="new-password"'])
-            @include('admin.partials.field', ['name' => 'password_confirmation', 'label' => 'パスワード（確認）', 'type' => 'password', 'value' => '', 'required' => ! $user->exists, 'attrs' => 'autocomplete="new-password"'])
+            @include('admin.partials.field', ['name' => 'password', 'label' => 'パスワード', 'type' => 'password', 'value' => '', 'required' => ! $user->exists, 'hint' => $user->exists ? '変えるときだけ入力（半角英数字8文字以上）' : '半角英数字8文字以上'])
+            @include('admin.partials.field', ['name' => 'password_confirmation', 'label' => 'パスワード（確認）', 'type' => 'password', 'value' => '', 'required' => ! $user->exists])
         </div>
 
         <div class="flex flex-col gap-3">

@@ -84,7 +84,7 @@
 
             {{-- もっと前の日はカレンダーから --}}
             <form method="GET" action="{{ route('input.index') }}" data-auto-submit class="flex flex-1">
-                <input id="date" name="date" type="date" value="{{ $date->toDateString() }}" max="{{ $today->toDateString() }}" class="sr-only" tabindex="-1">
+                <input id="date" name="date" type="date" autocomplete="off" value="{{ $date->toDateString() }}" max="{{ $today->toDateString() }}" class="sr-only" tabindex="-1">
                 <button type="button" data-open-calendar aria-label="カレンダーから選ぶ"
                         class="touch-button flex flex-1 items-center justify-center gap-1 rounded-xl px-3 text-sm text-gray-500 hover:bg-primary-light hover:text-primary transition">
                     <svg viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5" aria-hidden="true">

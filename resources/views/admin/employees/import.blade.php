@@ -31,11 +31,11 @@
 
             <div class="flex flex-wrap items-center gap-4 mb-3 text-sm">
                 <label class="inline-flex items-center gap-2">
-                    <input type="checkbox" id="check-all-new" class="accent-primary w-4 h-4">
+                    <input type="checkbox" autocomplete="off" id="check-all-new" class="accent-primary w-4 h-4">
                     未登録の在籍者をすべて選ぶ
                 </label>
                 <label class="inline-flex items-center gap-2">
-                    <input type="checkbox" id="show-retired" class="accent-primary w-4 h-4">
+                    <input type="checkbox" autocomplete="off" id="show-retired" class="accent-primary w-4 h-4">
                     退職者も表示する
                 </label>
             </div>
@@ -59,7 +59,7 @@
                             @endphp
                             <tr class="{{ $jinjer->isRetired ? 'retired-row hidden text-gray-400' : '' }}">
                                 <td class="px-4 py-3">
-                                    <input type="checkbox" name="jinjer_ids[]" value="{{ $jinjer->id }}" class="accent-primary w-4 h-4"
+                                    <input type="checkbox" autocomplete="off" name="jinjer_ids[]" value="{{ $jinjer->id }}" class="accent-primary w-4 h-4"
                                            @if (! $employee && ! $jinjer->isRetired) data-new @endif
                                            @checked(in_array($jinjer->id, (array) old('jinjer_ids', []), true))
                                            aria-label="{{ $jinjer->name }} を選ぶ">

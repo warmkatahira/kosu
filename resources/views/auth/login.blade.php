@@ -46,12 +46,6 @@
                         </div>
                     @endif
 
-                    @php
-                        // 開発中のログインを省くための初期値（シーダーの管理者）。本番（local 以外）では空になる。
-                        $devLoginId = app()->isLocal() ? 'admin' : '';
-                        $devPassword = app()->isLocal() ? 'password' : '';
-                    @endphp
-
                     <form method="POST" action="{{ route('login') }}" class="space-y-5" data-login-form>
                         @csrf
 
@@ -61,8 +55,8 @@
                                 <svg viewBox="0 0 20 20" fill="currentColor" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true">
                                     <path d="M10 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3.465 14.493a1.23 1.23 0 0 0 .41 1.412A9.957 9.957 0 0 0 10 18c2.31 0 4.438-.784 6.131-2.1.43-.333.604-.903.408-1.41a7.002 7.002 0 0 0-13.074.003Z"/>
                                 </svg>
-                                <input id="login_id" name="login_id" type="text" value="{{ old('login_id', $devLoginId) }}" required autofocus
-                                       autocomplete="username" autocapitalize="off"
+                                <input id="login_id" name="login_id" type="text" value="{{ old('login_id') }}" required autofocus
+                                       autocomplete="off" autocapitalize="off"
                                        class="w-full rounded-lg border border-gray-300 bg-gray-50/60 pl-10 pr-3 py-3 transition focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/30 outline-none">
                             </div>
                         </div>
@@ -73,7 +67,7 @@
                                 <svg viewBox="0 0 20 20" fill="currentColor" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true">
                                     <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z" clip-rule="evenodd"/>
                                 </svg>
-                                <input id="password" name="password" type="password" value="{{ $devPassword }}" required autocomplete="current-password"
+                                <input id="password" name="password" type="password" required autocomplete="off"
                                        class="w-full rounded-lg border border-gray-300 bg-gray-50/60 pl-10 pr-12 py-3 transition focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/30 outline-none">
                                 {{-- タブレットだと打ち間違いに気づきにくいので、パスワードを見られるようにする --}}
                                 <button type="button" data-toggle-password aria-label="パスワードを表示" aria-pressed="false"
@@ -92,7 +86,7 @@
 
                         {{-- 拠点のタブレットは毎日使うので、ログインしたままにできる --}}
                         <label class="flex items-center gap-2 text-sm text-gray-600 select-none">
-                            <input type="checkbox" name="remember" value="1" class="w-4 h-4 accent-primary" @checked(old('remember'))>
+                            <input type="checkbox" autocomplete="off" name="remember" value="1" class="w-4 h-4 accent-primary" @checked(old('remember'))>
                             ログイン状態を保持する
                         </label>
 

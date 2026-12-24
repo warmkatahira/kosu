@@ -21,7 +21,7 @@
                 <div class="flex flex-wrap gap-2">
                     @foreach ($tabs as $tab)
                         <label class="inline-flex items-center gap-2 rounded-full ring-1 ring-gray-300 px-3 py-1.5 text-sm has-checked:bg-primary-light has-checked:ring-primary cursor-pointer">
-                            <input type="checkbox" name="tab_ids[]" value="{{ $tab->id }}" class="accent-primary"
+                            <input type="checkbox" autocomplete="off" name="tab_ids[]" value="{{ $tab->id }}" class="accent-primary"
                                    @checked(in_array($tab->id, array_map('intval', (array) old('tab_ids', $selectedTabIds)), true))>
                             {{ $tab->name }}
                         </label>
