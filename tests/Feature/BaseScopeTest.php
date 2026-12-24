@@ -86,7 +86,7 @@ class BaseScopeTest extends TestCase
         $this->assertDatabaseHas('customer_tabs', ['name' => '新しいタブ', 'base_id' => $this->myBase->id]);
     }
 
-    public function test_manager_can_change_only_base_and_work_input_of_employee(): void
+    public function test_manager_can_change_employee_except_name_and_jinjer_id(): void
     {
         $employee = Employee::factory()->for($this->myBase)->create(['name' => '変更前', 'jinjer_employee_id' => '1111']);
 
@@ -98,13 +98,13 @@ class BaseScopeTest extends TestCase
             ->assertSee('name="base_id"', false)
             ->assertSee('name="requires_work_input"', false)
             ->assertDontSee('name="name"', false)
-            ->assertDontSee('name="jinjer_employee_id"', false)
-            ->assertDontSee('name="is_active"', false);
+            ->assertSee('name="is_active"', false)
+            ->assertDontSee('name="jinjer_employee_id"', false);
 
-        // ほかの項目は送っても変わらない
+        // 氏名とジンジャー従業員IDは送っても変わらない
         $this->put(route('admin.employees.update', $employee), ['name' => '変更後', 'jinjer_employee_id' => '5555', 'base_id' => $this->otherBase->id, 'is_active' => '0', 'requires_work_input' => '0'])
             ->assertRedirect(route('admin.employees.index'));
-        $this->assertDatabaseHas('employees', ['id' => $employee->id, 'name' => '変更前', 'jinjer_employee_id' => '1111', 'base_id' => $this->otherBase->id, 'is_active' => true, 'requires_work_input' => false]);
+        $this->assertDatabaseHas('employees', ['id' => $employee->id, 'name' => '変更前', 'jinjer_employee_id' => '1111', 'base_id' => $this->otherBase->id, 'is_active' => false, 'requires_work_input' => false]);
 
         // 移した後は、ほかの拠点の従業員なので変えられない
         $this->put(route('admin.employees.update', $employee), ['base_id' => $this->myBase->id])->assertNotFound();

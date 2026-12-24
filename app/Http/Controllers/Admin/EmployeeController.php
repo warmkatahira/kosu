@@ -12,7 +12,7 @@ use Illuminate\View\View;
 
 /**
  * 従業員マスタ（拠点責任者・管理者。いまの拠点の従業員だけ）。
- * 手入力での新規登録は管理者だけができる。編集は、管理者は全項目、拠点責任者は所属拠点（異動）と工数入力が必要かだけ。
+ * 手入力での新規登録は管理者だけができる。編集は、管理者は全項目、拠点責任者は氏名とジンジャー従業員ID以外。
  */
 class EmployeeController extends Controller
 {
@@ -99,7 +99,7 @@ class EmployeeController extends Controller
     }
 
     /**
-     * 拠点責任者が変えられる項目（所属拠点・工数入力が必要か）だけ。ほかの項目は送られてきても使わない。
+     * 拠点責任者が変えられる項目（所属拠点・有効・工数入力が必要か）だけ。ほかの項目は送られてきても使わない。
      *
      * @return array<string, mixed>
      */
@@ -108,6 +108,7 @@ class EmployeeController extends Controller
         return $request->validate([
             'base_id' => ['required', 'integer', 'exists:bases,id'],
         ], [], ['base_id' => '所属拠点']) + [
+            'is_active' => $request->boolean('is_active'),
             'requires_work_input' => $request->boolean('requires_work_input'),
         ];
     }

@@ -65,7 +65,7 @@ Route::middleware('auth')->group(function () {
                 // 全拠点の従業員を、それぞれの勤務地の拠点にまとめて取り込む（管理者のみ）
                 Route::post('employees-import-all', [EmployeeImportController::class, 'storeAll'])
                     ->middleware('role:admin')->name('employees.import.storeAll');
-                // 手入力での新規登録は管理者のみ。編集は、拠点責任者は所属拠点（異動）と工数入力が必要かだけ変えられる
+                // 手入力での新規登録は管理者のみ。編集は、拠点責任者は氏名とジンジャー従業員ID以外を変えられる
                 Route::resource('employees', EmployeeController::class)
                     ->except('show')
                     ->middlewareFor(['create', 'store'], 'role:admin');

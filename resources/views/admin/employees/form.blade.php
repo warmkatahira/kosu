@@ -11,7 +11,7 @@
         @csrf
         @if ($employee->exists) @method('PUT') @endif
 
-        {{-- 拠点責任者が変えられるのは、所属拠点と工数入力が必要かだけ --}}
+        {{-- 氏名とジンジャー従業員IDを変えられるのは管理者だけ --}}
         @if (auth()->user()->isAdmin())
             @include('admin.partials.field', ['name' => 'name', 'label' => '氏名', 'value' => old('name', $employee->name), 'required' => true])
             @include('admin.partials.field', ['name' => 'jinjer_employee_id', 'label' => 'ジンジャー従業員ID', 'value' => old('jinjer_employee_id', $employee->jinjer_employee_id), 'required' => true, 'hint' => 'ジンジャーの従業員ID（例：0134）。稼働時間の取得に使います。'])
@@ -30,9 +30,7 @@
         </div>
 
         <div class="flex flex-col gap-3">
-            @if (auth()->user()->isAdmin())
-                @include('admin.partials.toggle', ['name' => 'is_active', 'label' => '有効にする（退職した人はオフ）', 'checked' => old('is_active', $employee->is_active)])
-            @endif
+            @include('admin.partials.toggle', ['name' => 'is_active', 'label' => '有効にする（退職した人はオフ）', 'checked' => old('is_active', $employee->is_active)])
             @include('admin.partials.toggle', ['name' => 'requires_work_input', 'label' => '工数入力が必要（事務など、工数を入力しない人はオフ）', 'checked' => old('requires_work_input', $employee->requires_work_input)])
         </div>
         @include('admin.partials.form-buttons', ['cancel' => route('admin.employees.index')])
