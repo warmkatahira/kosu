@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\UserRegistered;
 use App\Models\Base;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
+use Throwable;
 
 /**
  * ユーザーマスタ（管理者のみ。ユーザー登録は管理者だけができる）。
@@ -57,14 +61,36 @@ class UserController extends Controller
         ]);
     }
 
+    /**
+     * 登録して初期パスワードを発行し、本人に案内メールを送る。
+     * メールで伝えられないとき（アドレスなし・無効・送信失敗）は、一覧に一度だけパスワードを出す。
+     */
     public function store(Request $request): RedirectResponse
     {
         [$data, $additionalBaseIds] = $this->validateData($request);
 
-        $user = User::create($data);
-        $user->additionalBases()->sync($additionalBaseIds);
+        [$user, $password] = DB::transaction(function () use ($data, $additionalBaseIds) {
+            $user = new User($data);
+            $password = $user->issuePassword();
+            $user->additionalBases()->sync($additionalBaseIds);
 
-        return redirect()->route('admin.users.index')->with('status', 'ユーザーを登録しました。');
+            return [$user, $password];
+        });
+
+        $notMailedReason = $this->mailPassword($user, $password);
+        $redirect = redirect()->route('admin.users.index');
+
+        if ($notMailedReason === null) {
+            return $redirect->with('status', 'ユーザーを登録し、案内メールを送りました。');
+        }
+
+        return $redirect
+            ->with('status', 'ユーザーを登録しました。')
+            ->with('issuedPassword', [
+                ...$user->only('name', 'login_id', 'must_change_password'),
+                'password' => $password,
+                'reason' => $notMailedReason,
+            ]);
     }
 
     public function edit(User $user): View
@@ -103,7 +129,32 @@ class UserController extends Controller
     }
 
     /**
-     * パスワードは新規では必須、編集では入力したときだけ変える。
+     * 案内メールを送る。送れたら null、送らなかった・送れなかったときはその理由。
+     * 送信に失敗しても登録は成功させる（パスワードは画面に出るので、手で伝えられる）。
+     */
+    private function mailPassword(User $user, string $password): ?string
+    {
+        if (blank($user->email)) {
+            return 'メールアドレスが無いため、案内メールは送っていません。';
+        }
+
+        if (! $user->is_active) {
+            return '無効で登録したため、案内メールは送っていません。';
+        }
+
+        try {
+            Mail::to($user->email)->send(new UserRegistered($user, $password));
+        } catch (Throwable $e) {
+            report($e);
+
+            return '案内メールを送信できませんでした。';
+        }
+
+        return null;
+    }
+
+    /**
+     * パスワードは新規では自動で発行し、編集では入力したときだけ変える。
      * 所属拠点は全員必須（管理者も「所属拠点なし＝全拠点」にはしない）。
      * ほかに見られる拠点は複数選べる（所属拠点と同じものは外す）。
      *
@@ -115,18 +166,21 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:100'],
             // 半角英数字だけ（:ascii を付けないと、ひらがなや漢字・全角英数字も通ってしまう）
             'login_id' => ['required', 'string', 'max:50', 'alpha_num:ascii', Rule::unique('users', 'login_id')->ignore($user?->id)],
+            // 案内メールの送り先。拠点の共通アカウントなどは空でよい
+            'email' => ['nullable', 'email', 'max:255'],
             'role' => ['required', Rule::in(array_keys(User::ROLE_LABELS))],
             'base_id' => ['required', 'integer', 'exists:bases,id'],
             'additional_base_ids' => ['nullable', 'array'],
             'additional_base_ids.*' => ['integer', 'exists:bases,id'],
             // 半角英数字だけで8文字以上
-            'password' => [$user ? 'nullable' : 'required', 'confirmed', 'regex:/\A[A-Za-z0-9]+\z/', Password::min(8)],
+            ...($user ? ['password' => ['nullable', 'confirmed', 'regex:/\A[A-Za-z0-9]+\z/', Password::min(8)]] : []),
         ], [
             'login_id.alpha_num' => 'ログインIDは半角英数字で入力してください。',
             'password.regex' => 'パスワードは半角英数字で入力してください。',
         ], [
             'name' => '氏名',
             'login_id' => 'ログインID',
+            'email' => 'メールアドレス',
             'role' => '権限',
             'base_id' => '所属拠点',
             'additional_base_ids.*' => 'ほかに見られる拠点',

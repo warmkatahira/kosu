@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'login_id', 'password', 'role', 'base_id', 'is_active', 'can_view_analysis'])]
+#[Fillable(['name', 'login_id', 'email', 'password', 'role', 'base_id', 'is_active', 'can_view_analysis'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -45,8 +45,31 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'can_view_analysis' => 'boolean',
+            'must_change_password' => 'boolean',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    /**
+     * 初期パスワードを発行して保存し、平文を返す。本人は初回ログイン時に変更が必須になる。
+     * タブレットは拠点の共通アカウントなので、変更は求めない。
+     *
+     * 読み間違えやすい文字（0 O 1 l I）は使わない。
+     */
+    public function issuePassword(): string
+    {
+        $characters = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+        $password = implode('', array_map(
+            fn () => $characters[random_int(0, strlen($characters) - 1)],
+            range(1, 12),
+        ));
+
+        $this->password = $password;
+        $this->must_change_password = ! $this->isTablet();
+        $this->save();
+
+        return $password;
     }
 
     /** 所属拠点 */

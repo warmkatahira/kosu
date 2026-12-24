@@ -13,6 +13,7 @@
 
         @include('admin.partials.field', ['name' => 'name', 'label' => '氏名', 'value' => old('name', $user->name), 'required' => true, 'hint' => '拠点の共通アカウントは「○○センター タブレット」などにすると分かりやすいです。'])
         @include('admin.partials.field', ['name' => 'login_id', 'label' => 'ログインID', 'value' => old('login_id', $user->login_id), 'required' => true, 'hint' => '半角英数字', 'attrs' => 'autocapitalize="off"'])
+        @include('admin.partials.field', ['name' => 'email', 'label' => 'メールアドレス', 'type' => 'email', 'value' => old('email', $user->email), 'hint' => $user->exists ? null : 'ログインURL・ログインID・初期パスワードを送ります。空のときは、登録後の画面にパスワードを表示します。'])
 
         <div class="grid sm:grid-cols-2 gap-4">
             <div>
@@ -53,10 +54,13 @@
             <button type="button" data-check-all-bases class="mt-2 text-xs text-primary hover:underline">すべての拠点を選ぶ</button>
         </fieldset>
 
-        <div class="grid sm:grid-cols-2 gap-4">
-            @include('admin.partials.field', ['name' => 'password', 'label' => 'パスワード', 'type' => 'password', 'value' => '', 'required' => ! $user->exists, 'hint' => $user->exists ? '変えるときだけ入力（半角英数字8文字以上）' : '半角英数字8文字以上'])
-            @include('admin.partials.field', ['name' => 'password_confirmation', 'label' => 'パスワード（確認）', 'type' => 'password', 'value' => '', 'required' => ! $user->exists])
-        </div>
+        {{-- 新規のときは初期パスワードを自動で発行する --}}
+        @if ($user->exists)
+            <div class="grid sm:grid-cols-2 gap-4">
+                @include('admin.partials.field', ['name' => 'password', 'label' => 'パスワード', 'type' => 'password', 'value' => '', 'required' => false, 'hint' => '変えるときだけ入力（半角英数字8文字以上）'])
+                @include('admin.partials.field', ['name' => 'password_confirmation', 'label' => 'パスワード（確認）', 'type' => 'password', 'value' => '', 'required' => false])
+            </div>
+        @endif
 
         <div class="flex flex-col gap-3">
             @include('admin.partials.toggle', ['name' => 'is_active', 'label' => '有効にする（オフにするとログインできません）', 'checked' => old('is_active', $user->is_active)])

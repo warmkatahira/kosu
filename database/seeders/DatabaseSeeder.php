@@ -11,7 +11,7 @@ class DatabaseSeeder extends Seeder
 {
     /**
      * 初期データ。拠点10か所と、管理者 katahira を作る。
-     * 管理者のパスワードは .env の ADMIN_PASSWORD で指定する。
+     * 管理者のパスワードは .env の ADMIN_PASSWORD、メールアドレスは ADMIN_EMAIL で指定する。
      */
     public function run(): void
     {
@@ -32,6 +32,7 @@ class DatabaseSeeder extends Seeder
         User::create([
             'name' => '管理者',
             'login_id' => 'katahira',
+            'email' => config('auth.initial_admin_email'),
             'role' => User::ROLE_ADMIN,
             'base_id' => $base->id,
             'password' => $adminPassword,

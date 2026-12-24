@@ -9,6 +9,8 @@
         'actions' => '<a href="'.route('admin.users.create').'" class="bg-primary hover:bg-primary-dark text-white text-sm px-4 py-2 rounded-md">＋ 新規ユーザー</a>',
     ])
 
+    @include('admin.users.issued-password')
+
     {{-- 絞り込み。プルダウンは選んだらすぐ、キーワードは Enter か「検索」で絞り込む --}}
     <form method="GET" action="{{ route('admin.users.index') }}" data-auto-submit
           class="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white p-3 shadow-sm ring-1 ring-black/5">
@@ -70,7 +72,12 @@
             <tbody class="divide-y divide-gray-100">
                 @forelse ($users as $user)
                     <tr class="hover:bg-primary-light transition-colors">
-                        <td class="px-4 py-3 font-medium">{{ $user->name }}</td>
+                        <td class="px-4 py-3 font-medium">
+                            {{ $user->name }}
+                            @if ($user->email)
+                                <span class="block text-xs text-gray-400">{{ $user->email }}</span>
+                            @endif
+                        </td>
                         <td class="px-4 py-3 text-gray-500">{{ $user->login_id }}</td>
                         <td class="px-4 py-3 whitespace-nowrap">{{ $user->roleLabel() }}</td>
                         <td class="px-4 py-3 text-gray-500">

@@ -16,12 +16,13 @@ class DatabaseSeederTest extends TestCase
 
     public function test_admin_is_created_with_configured_password(): void
     {
-        config(['auth.initial_admin_password' => 'test-password']);
+        config(['auth.initial_admin_password' => 'test-password', 'auth.initial_admin_email' => 'admin@example.com']);
 
         $this->seed(DatabaseSeeder::class);
 
         $admin = User::where('login_id', 'katahira')->sole();
         $this->assertSame(User::ROLE_ADMIN, $admin->role);
+        $this->assertSame('admin@example.com', $admin->email);
         $this->assertTrue(Hash::check('test-password', $admin->password));
     }
 

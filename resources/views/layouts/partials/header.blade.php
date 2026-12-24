@@ -6,12 +6,15 @@
     // タブレット（拠点に置く端末）は工数入力しかしないので、ナビは出さない
     $navItems = [];
 
-    if (! $user->isTablet()) {
+    // 発行されたパスワードのままの人は、変更するまで他の画面を使えないので出さない
+    $canUseMenu = ! $user->must_change_password;
+
+    if ($canUseMenu && ! $user->isTablet()) {
         $navItems[] = ['input.index', '工数入力', 'input.*'];
         $navItems[] = ['missingInputs.index', '未入力', 'missingInputs.*'];
     }
 
-    if ($user->canManageBase()) {
+    if ($canUseMenu && $user->canManageBase()) {
         $navItems[] = ['workRecords.index', '工数実績', 'workRecords.*'];
         $navItems[] = ['admin.customers.index', '荷主', 'admin.customers.*'];
         $navItems[] = ['admin.employees.index', '従業員', 'admin.employees.*'];
@@ -19,11 +22,11 @@
     }
 
     // 分析は権限に関係なく、ユーザーマスタでオンにした人だけ
-    if ($user->can('viewAnalysis')) {
+    if ($canUseMenu && $user->can('viewAnalysis')) {
         $navItems[] = ['analysis.index', '分析', 'analysis.*'];
     }
 
-    if ($user->isAdmin()) {
+    if ($canUseMenu && $user->isAdmin()) {
         $navItems[] = ['admin.bases.index', '勤務地', 'admin.bases.*'];
         $navItems[] = ['admin.users.index', 'ユーザー', 'admin.users.*'];
     }
@@ -49,7 +52,7 @@
 
         <div class="ml-auto flex items-center gap-3 text-sm">
             {{-- 拠点：2つ以上の拠点を見られる人は切り替えられる。それ以外は所属拠点を表示するだけ --}}
-            @if ($user->canSwitchBase())
+            @if ($canUseMenu && $user->canSwitchBase())
                 <form method="POST" action="{{ route('currentBase.update') }}" data-auto-submit>
                     @csrf
                     <label for="header-base" class="sr-only">拠点</label>
@@ -87,6 +90,9 @@
                                    class="block px-4 py-2.5 {{ request()->routeIs($pattern) ? 'bg-primary-light font-medium' : 'hover:bg-gray-50' }}">{{ $label }}</a>
                             @endforeach
                         </div>
+                    @endif
+                    @if ($canUseMenu && ! $user->isTablet())
+                        <a href="{{ route('password.edit') }}" class="block px-4 py-2.5 hover:bg-gray-50">パスワードの変更</a>
                     @endif
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf

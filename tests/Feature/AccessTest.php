@@ -197,7 +197,7 @@ class AccessTest extends TestCase
             ->post(route('admin.users.store'), [
                 'name' => '兼務の人', 'login_id' => 'kenmu', 'role' => 'base_manager', 'base_id' => $main->id,
                 'additional_base_ids' => [$main->id, $second->id],
-                'password' => 'password123', 'password_confirmation' => 'password123', 'is_active' => '1',
+                'is_active' => '1',
             ])
             ->assertRedirect(route('admin.users.index'));
 
@@ -255,18 +255,19 @@ class AccessTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
         $base = Base::factory()->create();
-        $post = fn (string $loginId, string $password) => $this->actingAs($admin)->post(route('admin.users.store'), [
+        $user = User::factory()->for($base)->create();
+        $put = fn (string $loginId, string $password) => $this->actingAs($admin)->put(route('admin.users.update', $user), [
             'name' => 'テスト', 'login_id' => $loginId, 'role' => User::ROLE_GENERAL, 'base_id' => $base->id,
             'password' => $password, 'password_confirmation' => $password, 'is_active' => '1',
         ]);
 
-        $post('やまだ', 'password123')->assertSessionHasErrors('login_id');
-        $post('ｙａｍａｄａ', 'password123')->assertSessionHasErrors('login_id');
-        $post('yamada_01', 'password123')->assertSessionHasErrors('login_id');
-        $post('yamada-01', 'password123')->assertSessionHasErrors('login_id');
-        $post('yamada', 'pass-word123')->assertSessionHasErrors('password');
-        $post('yamada', 'ぱすわーど１２３４')->assertSessionHasErrors('password');
-        $post('Yamada01', 'Password123')->assertSessionHasNoErrors();
+        $put('やまだ', 'password123')->assertSessionHasErrors('login_id');
+        $put('ｙａｍａｄａ', 'password123')->assertSessionHasErrors('login_id');
+        $put('yamada_01', 'password123')->assertSessionHasErrors('login_id');
+        $put('yamada-01', 'password123')->assertSessionHasErrors('login_id');
+        $put('yamada', 'pass-word123')->assertSessionHasErrors('password');
+        $put('yamada', 'ぱすわーど１２３４')->assertSessionHasErrors('password');
+        $put('Yamada01', 'Password123')->assertSessionHasNoErrors();
     }
 
     public function test_only_users_turned_on_can_open_analysis(): void

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureCurrentBase;
+use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             // 画面に出す拠点を決める（荷主・従業員・実績はこの拠点のものだけ）
             'current.base' => EnsureCurrentBase::class,
+            // 発行されたパスワードのままの人は、変更するまで他の画面を使えない
+            'password.changed' => EnsurePasswordIsChanged::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

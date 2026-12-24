@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CurrentBaseController;
 use App\Http\Controllers\InputController;
 use App\Http\Controllers\MissingInputController;
+use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\WorkRecordController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,8 +28,14 @@ Route::middleware('guest')->group(function () {
 });
 
 // ----- ログイン必須 -----
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'password.changed'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+
+    // 自分のパスワードの変更。タブレットは拠点の共通アカウントなので変えられない
+    Route::middleware('role:admin,base_manager,general')->group(function () {
+        Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
+        Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
+    });
 
     // ヘッダーで拠点を切り替える（2つ以上の拠点を見られる人。選べるのはその人が見られる拠点だけ）
     Route::post('/current-base', [CurrentBaseController::class, 'update'])->name('currentBase.update');
