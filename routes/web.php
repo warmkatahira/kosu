@@ -59,13 +59,13 @@ Route::middleware('auth')->group(function () {
                 // 荷主の並び替え（一覧でドラッグ）。工数入力の「全て」タブの並びになる
                 Route::post('customers-order', [CustomerController::class, 'reorder'])->name('customers.reorder');
                 Route::resource('customers', CustomerController::class)->except('show');
-                // ジンジャーでいまの拠点の勤務地にいる従業員から選んで取り込む（登録済みの人は氏名と所属を合わせる）
+                // ジンジャーでいまの拠点の勤務地にいる従業員から選んで取り込む（登録済みの人は氏名だけ合わせる）
                 Route::get('employees-import', [EmployeeImportController::class, 'index'])->name('employees.import');
                 Route::post('employees-import', [EmployeeImportController::class, 'store'])->name('employees.import.store');
                 // 全拠点の従業員を、それぞれの勤務地の拠点にまとめて取り込む（管理者のみ）
                 Route::post('employees-import-all', [EmployeeImportController::class, 'storeAll'])
                     ->middleware('role:admin')->name('employees.import.storeAll');
-                // 手入力での新規登録は管理者のみ（拠点責任者はジンジャーから取り込む）
+                // 手入力での新規登録は管理者のみ。編集は、拠点責任者は所属拠点（異動）と工数入力が必要かだけ変えられる
                 Route::resource('employees', EmployeeController::class)
                     ->except('show')
                     ->middlewareFor(['create', 'store'], 'role:admin');

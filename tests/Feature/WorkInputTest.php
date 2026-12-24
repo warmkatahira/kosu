@@ -167,34 +167,43 @@ class WorkInputTest extends TestCase
             ->assertDontSee('無効の営業所');
     }
 
-    public function test_record_goes_to_base_of_the_days_store_even_after_transfer(): void
+    public function test_confirmed_record_stays_in_the_old_base_after_transfer(): void
     {
-        // 10/12 の打刻の勤務地は A（store 1）。その後 B へ異動した人が、B の画面から 10/12 を入れる
-        $baseA = Base::factory()->create(['jinjer_store_id' => '1']);
-        $customerA = Customer::factory()->for($baseA)->create();
-        $tabletB = User::factory()->tablet()->for($this->base)->create();
-        $this->fakeAttendance('0134', '2026-10-12', '2026-10-12 09:00:00', '2026-10-12 17:00:00', store: '1');
+        $customer = Customer::factory()->for($this->base)->create();
+        $record = $this->confirmedRecord($customer);
+        $newBase = Base::factory()->create();
+        $newCustomer = Customer::factory()->for($newBase)->create();
+        $this->employee->update(['base_id' => $newBase->id]);
 
-        $this->actingAs($tabletB)
-            ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
-            ->assertOk()
-            ->assertSee($customerA->name)
-            ->assertSee("{$baseA->name} の工数として入力します", false);
+        // 異動の前の拠点の責任者も、異動の後の拠点の責任者も直せる。工数は異動の前の拠点についたまま
+        foreach ([$this->base, $newBase] as $managerBase) {
+            $manager = User::factory()->baseManager()->for($managerBase)->create();
 
-        $this->actingAs($tabletB)
-            ->post(route('input.store', $this->employee), [
-                'date' => '2026-10-12',
-                'allocations' => [$customerA->id => 480],
-            ])
+            $this->actingAs($manager)
+                ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
+                ->assertOk()
+                ->assertSee($customer->name)
+                ->assertDontSee($newCustomer->name);
+
+            $this->actingAs($manager)
+                ->post(route('input.store', $this->employee), ['date' => '2026-10-12', 'allocations' => [$customer->id => 480]])
+                ->assertSessionHasNoErrors();
+
+            $this->assertSame($this->base->id, $record->fresh()->base_id);
+        }
+    }
+
+    public function test_new_record_after_transfer_goes_to_the_new_base(): void
+    {
+        $newBase = Base::factory()->create();
+        $newCustomer = Customer::factory()->for($newBase)->create();
+        $this->employee->update(['base_id' => $newBase->id]);
+
+        $this->actingAs(User::factory()->tablet()->for($newBase)->create())
+            ->post(route('input.store', $this->employee), ['date' => '2026-10-12', 'allocations' => [$newCustomer->id => 480]])
             ->assertSessionHasNoErrors();
 
-        $this->assertSame($baseA->id, WorkRecord::sole()->base_id);
-
-        // A の拠点責任者は、異動した人でも A についた工数を直せる
-        $managerA = User::factory()->baseManager()->for($baseA)->create();
-        $this->actingAs($managerA)
-            ->get(route('input.show', ['employee' => $this->employee, 'date' => '2026-10-12']))
-            ->assertOk();
+        $this->assertSame($newBase->id, WorkRecord::sole()->base_id);
     }
 
     public function test_cannot_confirm_when_minutes_remain(): void

@@ -89,7 +89,7 @@ class MissingInputTest extends TestCase
     {
         $employee = Employee::factory()->for($this->base)->create();
 
-        $this->actingAs($this->manager)
+        $this->actingAs(User::factory()->admin()->for($this->base)->create())
             ->put(route('admin.employees.update', $employee), [
                 'name' => $employee->name,
                 'jinjer_employee_id' => $employee->jinjer_employee_id,

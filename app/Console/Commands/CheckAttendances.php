@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\Attendance;
-use App\Models\Base;
 use App\Models\Employee;
 use App\Support\Jinjer\JinjerClient;
 use App\Support\Jinjer\JinjerException;
@@ -12,7 +11,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -23,9 +21,7 @@ use Illuminate\Support\Facades\Log;
  * 打刻があるのに工数実績が無い日が「未入力」の一覧に出る。
  * ジンジャーは月単位でしか取れないので、1人につき期間にかかる月の数だけAPIを呼ぶ。
  *
- * あわせて異動を反映する。いちばん新しい打刻の勤務地（store.id）を見て、勤務地IDを設定した拠点が
- * いまの所属拠点と違えば、その拠点へ移す（応援に行った日も打刻の勤務地は所属のままなので、応援では移らない）。
- * 確定済みの工数は、確定したときの拠点のまま。
+ * 異動は反映しない。発令日にすぐ移れるとは限らないので、従業員マスタの編集で所属拠点を変える。
  */
 #[Signature('kosu:check-attendances {--days=10 : 昨日から何日さかのぼるか}')]
 #[Description('ジンジャーの打刻を取り込み、工数の未入力を探せるようにする')]
@@ -36,11 +32,8 @@ class CheckAttendances extends Command
         $to = CarbonImmutable::yesterday();
         $from = $to->subDays(max(1, (int) $this->option('days')) - 1);
 
-        $employees = Employee::requiresWorkInput()->with('base')->ordered()->get();
-        // 勤務地ID => 拠点
-        $basesByStore = Base::whereNotNull('jinjer_store_id')->get()->keyBy('jinjer_store_id');
+        $employees = Employee::requiresWorkInput()->ordered()->get();
         $failed = 0;
-        $moved = 0;
 
         foreach ($employees as $employee) {
             try {
@@ -54,13 +47,9 @@ class CheckAttendances extends Command
             }
 
             DB::transaction(fn () => $this->replaceAttendances($employee, $from, $to, $workingTimes));
-
-            if ($this->moveToLatestStoreBase($employee, $workingTimes, $basesByStore)) {
-                $moved++;
-            }
         }
 
-        $this->info("{$from->toDateString()}〜{$to->toDateString()} の打刻を取り込みました（{$employees->count()}人中 失敗 {$failed}人・異動 {$moved}人）。");
+        $this->info("{$from->toDateString()}〜{$to->toDateString()} の打刻を取り込みました（{$employees->count()}人中 失敗 {$failed}人）。");
 
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
     }
@@ -85,36 +74,6 @@ class CheckAttendances extends Command
             fn (string $date) => $date >= $from->toDateString() && $date <= $to->toDateString(),
             ARRAY_FILTER_USE_KEY,
         );
-    }
-
-    /**
-     * いちばん新しい打刻の勤務地の拠点へ移す（異動）。移したら true。
-     * 勤務地が無い・どの拠点にも勤務地IDが設定されていないときは移さない。
-     *
-     * @param  array<string, WorkingTime>  $workingTimes
-     * @param  Collection<string, Base>  $basesByStore  勤務地ID => 拠点
-     */
-    private function moveToLatestStoreBase(Employee $employee, array $workingTimes, Collection $basesByStore): bool
-    {
-        if (! $workingTimes) {
-            return false;
-        }
-
-        ksort($workingTimes);
-        $storeId = end($workingTimes)->storeId;
-        $newBase = $storeId !== null ? $basesByStore->get($storeId) : null;
-
-        if (! $newBase || $newBase->id === $employee->base_id) {
-            return false;
-        }
-
-        $oldBaseName = $employee->base->name;
-        $employee->update(['base_id' => $newBase->id]);
-
-        Log::info("異動を反映しました：{$employee->name}（{$oldBaseName} → {$newBase->name}）");
-        $this->line("異動：{$employee->name}（{$oldBaseName} → {$newBase->name}）");
-
-        return true;
     }
 
     /**

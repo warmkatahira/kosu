@@ -12,7 +12,7 @@ use Illuminate\View\View;
 
 /**
  * 従業員マスタ（拠点責任者・管理者。いまの拠点の従業員だけ）。
- * 手入力での新規登録と、所属拠点の変更（異動）は管理者だけができる。
+ * 手入力での新規登録は管理者だけができる。編集は、管理者は全項目、拠点責任者は所属拠点（異動）と工数入力が必要かだけ。
  */
 class EmployeeController extends Controller
 {
@@ -54,7 +54,9 @@ class EmployeeController extends Controller
     public function update(Request $request, Employee $employee): RedirectResponse
     {
         $this->ensureInBase($request, $employee);
-        $employee->update($this->validateData($request, $employee));
+        $employee->update($request->user()->isAdmin()
+            ? $this->validateData($request, $employee)
+            : $this->validateManagerData($request));
 
         return redirect()->route('admin.employees.index')->with('status', '従業員を更新しました。');
     }
@@ -86,14 +88,26 @@ class EmployeeController extends Controller
             'base_id' => '所属拠点',
         ]);
 
-        // 拠点を選べるのは管理者だけ。拠点責任者はいまの拠点で固定
-        $data['base_id'] = $request->user()->isAdmin() && ! empty($data['base_id'])
-            ? (int) $data['base_id']
-            : $this->currentBase($request)->id;
+        // 拠点の指定が無いときは、いまの拠点に入れる
+        $data['base_id'] = (int) ($data['base_id'] ?? $this->currentBase($request)->id);
 
         return [
             ...$data,
             'is_active' => $request->boolean('is_active'),
+            'requires_work_input' => $request->boolean('requires_work_input'),
+        ];
+    }
+
+    /**
+     * 拠点責任者が変えられる項目（所属拠点・工数入力が必要か）だけ。ほかの項目は送られてきても使わない。
+     *
+     * @return array<string, mixed>
+     */
+    private function validateManagerData(Request $request): array
+    {
+        return $request->validate([
+            'base_id' => ['required', 'integer', 'exists:bases,id'],
+        ], [], ['base_id' => '所属拠点']) + [
             'requires_work_input' => $request->boolean('requires_work_input'),
         ];
     }

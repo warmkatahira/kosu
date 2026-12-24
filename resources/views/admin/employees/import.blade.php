@@ -5,14 +5,14 @@
 @section('content')
     @include('admin.partials.page-header', [
         'title' => 'ジンジャーから従業員を取り込む',
-        'subtitle' => 'ジンジャーの勤務地が '.$base->name.' の従業員です。登録済みの人を選ぶと、氏名をジンジャーに合わせます。',
+        'subtitle' => 'ジンジャーの勤務地が '.$base->name.' の従業員です。登録済みの人を選ぶと、氏名をジンジャーに合わせます（所属は変わりません）。',
     ])
 
     @include('admin.partials.errors')
 
     @if (auth()->user()->isAdmin())
         <form method="POST" action="{{ route('admin.employees.import.storeAll') }}"
-              onsubmit="return confirm('全勤務地の従業員を取り込みます。登録済みの人は、氏名と所属をジンジャーに合わせます。よろしいですか？')"
+              onsubmit="return confirm('全勤務地の従業員を取り込みます。登録済みの人は、氏名だけをジンジャーに合わせます（所属は変わりません）。よろしいですか？')"
               class="bg-white rounded-xl shadow-sm ring-1 ring-black/5 p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
             @csrf
             <p class="text-sm text-gray-600">全勤務地の従業員を、ジンジャーの勤務地に合わせてまとめて取り込めます（未登録の退職者は除く）。</p>
@@ -32,7 +32,7 @@
             <div class="flex flex-wrap items-center gap-4 mb-3 text-sm">
                 <label class="inline-flex items-center gap-2">
                     <input type="checkbox" id="check-all-new" class="accent-primary w-4 h-4">
-                    未登録・異動の在籍者をすべて選ぶ
+                    未登録の在籍者をすべて選ぶ
                 </label>
                 <label class="inline-flex items-center gap-2">
                     <input type="checkbox" id="show-retired" class="accent-primary w-4 h-4">
@@ -60,7 +60,7 @@
                             <tr class="{{ $jinjer->isRetired ? 'retired-row hidden text-gray-400' : '' }}">
                                 <td class="px-4 py-3">
                                     <input type="checkbox" name="jinjer_ids[]" value="{{ $jinjer->id }}" class="accent-primary w-4 h-4"
-                                           @if ((! $employee || $inOtherBase) && ! $jinjer->isRetired) data-new @endif
+                                           @if (! $employee && ! $jinjer->isRetired) data-new @endif
                                            @checked(in_array($jinjer->id, (array) old('jinjer_ids', []), true))
                                            aria-label="{{ $jinjer->name }} を選ぶ">
                                 </td>
@@ -71,7 +71,7 @@
                                     @if (! $employee)
                                         <span class="text-gray-400">未登録</span>
                                     @elseif ($inOtherBase)
-                                        <span class="text-accent">{{ auth()->user()->isAdmin() ? $employee->base->name : '他の勤務地' }} から異動</span>
+                                        <span class="text-accent">{{ auth()->user()->isAdmin() ? $employee->base->name : '他の勤務地' }} に登録済み</span>
                                     @else
                                         <span class="text-teal-dark">登録済み</span>
                                         @if ($nameDiffers)

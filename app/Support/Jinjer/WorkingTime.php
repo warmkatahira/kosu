@@ -15,7 +15,6 @@ use Carbon\CarbonImmutable;
  * 追加できるのは、まるめで削られた時間（roundedOffMinutes）まで。
  *
  * attendedAt・leftAt は打刻そのもの。
- * storeId は打刻の勤務地（所属の勤務地。応援に行った日も変わらない）。
  */
 final readonly class WorkingTime
 {
@@ -30,7 +29,6 @@ final readonly class WorkingTime
         public int $breakMinutes,
         public int $workingMinutes,
         public int $roundedOffMinutes = 0,
-        public ?string $storeId = null,
     ) {}
 
     /** スケジュールに合わせてまるめたか */

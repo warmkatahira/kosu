@@ -18,8 +18,8 @@ use Illuminate\View\View;
  * ジンジャーから従業員を取り込む（拠点責任者・管理者）。
  *
  * 登録先は、ジンジャーの所属の勤務地と同じ拠点（勤務地IDで突き合わせる）。
- * 一覧にはいまの拠点の勤務地の人だけを出し、選んだ人を登録する。登録済みの人は氏名を合わせ、
- * 他の拠点に登録済みの人（ジンジャーで異動した人）は所属をいまの拠点へ移す。
+ * 一覧にはいまの拠点の勤務地の人だけを出し、選んだ人を登録する。登録済みの人は氏名だけを合わせ、
+ * 所属は変えない（異動は従業員マスタの編集で行う）。
  * 管理者は、全拠点の従業員をまとめて取り込める。
  */
 class EmployeeImportController extends Controller
@@ -85,7 +85,7 @@ class EmployeeImportController extends Controller
             return back()->with('status', self::FETCH_ERROR);
         }
 
-        $counts = ['created' => 0, 'updated' => 0, 'moved' => 0];
+        $counts = ['created' => 0, 'updated' => 0];
 
         DB::transaction(function () use ($jinjerEmployees, $base, &$counts) {
             foreach ($jinjerEmployees as $jinjerEmployee) {
@@ -110,7 +110,7 @@ class EmployeeImportController extends Controller
 
         $bases = Base::whereNotNull('jinjer_work_location_id')->get()->keyBy('jinjer_work_location_id');
         $registeredIds = Employee::pluck('jinjer_employee_id')->flip();
-        $counts = ['created' => 0, 'updated' => 0, 'moved' => 0];
+        $counts = ['created' => 0, 'updated' => 0];
         $unassigned = 0;
 
         DB::transaction(function () use ($jinjerEmployees, $workLocations, $bases, $registeredIds, &$counts, &$unassigned) {
@@ -141,9 +141,9 @@ class EmployeeImportController extends Controller
     }
 
     /**
-     * 1人を拠点に登録する。登録済みなら氏名と所属を合わせる。
+     * 1人を拠点に登録する。登録済みなら氏名だけを合わせる（所属は変えない）。
      *
-     * @return 'created'|'updated'|'moved'
+     * @return 'created'|'updated'
      */
     private function import(JinjerEmployee $jinjerEmployee, Base $base): string
     {
@@ -159,10 +159,9 @@ class EmployeeImportController extends Controller
             return 'created';
         }
 
-        $isMoved = $employee->base_id !== $base->id;
-        $employee->update(['name' => $jinjerEmployee->name, 'base_id' => $base->id]);
+        $employee->update(['name' => $jinjerEmployee->name]);
 
-        return $isMoved ? 'moved' : 'updated';
+        return 'updated';
     }
 
     /**
@@ -186,10 +185,10 @@ class EmployeeImportController extends Controller
         ));
     }
 
-    /** @param  array{created: int, updated: int, moved: int}  $counts */
+    /** @param  array{created: int, updated: int}  $counts */
     private function message(array $counts): string
     {
-        return "ジンジャーから取り込みました（追加 {$counts['created']} 件 ／ 異動 {$counts['moved']} 件 ／ 登録済み {$counts['updated']} 件）。";
+        return "ジンジャーから取り込みました（追加 {$counts['created']} 件 ／ 登録済み {$counts['updated']} 件）。";
     }
 
     private function currentBase(Request $request): Base

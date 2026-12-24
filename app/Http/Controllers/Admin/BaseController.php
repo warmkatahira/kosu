@@ -58,16 +58,12 @@ class BaseController extends Controller
             'name' => ['required', 'string', 'max:100'],
             // ジンジャーの勤務地ID（所属情報の work_location.id）。拠点の取り込みに使う
             'jinjer_work_location_id' => ['nullable', 'string', 'max:50', Rule::unique('bases', 'jinjer_work_location_id')->ignore($base->id)],
-            // ジンジャーの打刻グループID（打刻データの store.id）。異動の自動反映に使う。1つの打刻グループは1つの拠点にだけ
-            'jinjer_store_id' => ['nullable', 'string', 'max:50', Rule::unique('bases', 'jinjer_store_id')->ignore($base->id)],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
         ], [
             'jinjer_work_location_id.unique' => 'この勤務地IDは、ほかの勤務地に設定されています。',
-            'jinjer_store_id.unique' => 'この打刻グループIDは、ほかの勤務地に設定されています。',
         ], [
             'name' => '勤務地名',
             'jinjer_work_location_id' => 'ジンジャーの勤務地ID',
-            'jinjer_store_id' => 'ジンジャーの打刻グループID',
             'sort_order' => '表示順',
         ]) + [
             'sort_order' => (int) $request->input('sort_order', 0),

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Attendance;
 use App\Models\Base;
 use App\Models\Employee;
-use App\Models\WorkRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -82,39 +81,23 @@ class CheckAttendancesTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'attendances'));
     }
 
-    public function test_moves_employee_to_base_of_latest_store(): void
+    public function test_does_not_move_employee_even_if_work_location_changed_in_jinjer(): void
     {
-        $honsha = Base::factory()->create(['jinjer_store_id' => '1']);
-        $eigyosho = Base::factory()->create(['jinjer_store_id' => '2']);
-        $employee = Employee::factory()->for($honsha)->create(['jinjer_employee_id' => '0134']);
-        $record = WorkRecord::factory()->for($employee)->create(['base_id' => $honsha->id, 'work_date' => '2026-10-14']);
-        $this->fakeJinjer(['attendances' => [[
-            'employee_id' => '0134',
-            'attendances' => [
-                $this->attendanceRow('2026-10-14', '09:00', '18:00', '1'),
-                $this->attendanceRow('2026-10-21', '09:00', '18:00', '2'),
-            ],
-        ]]]);
+        $base = Base::factory()->create(['jinjer_work_location_id' => '2']);
+        Base::factory()->create(['jinjer_work_location_id' => '3']);
+        $employee = Employee::factory()->for($base)->create(['jinjer_employee_id' => '0134']);
+        $this->fakeJinjer([
+            'attendances' => [[
+                'employee_id' => '0134',
+                'attendances' => [$this->attendanceRow('2026-10-21', '09:00', '18:00', '3')],
+            ]],
+            'affiliations' => [[$this->jinjerAffiliationRow('0134', '3', '第2営業所')]],
+        ]);
 
         $this->artisan('kosu:check-attendances')->assertSuccessful();
 
-        $this->assertSame($eigyosho->id, $employee->fresh()->base_id);
-        // 確定済みの工数は元の拠点のまま
-        $this->assertSame($honsha->id, $record->fresh()->base_id);
-    }
-
-    public function test_does_not_move_when_store_is_not_linked_to_any_base(): void
-    {
-        $honsha = Base::factory()->create(['jinjer_store_id' => '1']);
-        $employee = Employee::factory()->for($honsha)->create(['jinjer_employee_id' => '0134']);
-        $this->fakeJinjer(['attendances' => [[
-            'employee_id' => '0134',
-            'attendances' => [$this->attendanceRow('2026-10-21', '09:00', '18:00', '99')],
-        ]]]);
-
-        $this->artisan('kosu:check-attendances')->assertSuccessful();
-
-        $this->assertSame($honsha->id, $employee->fresh()->base_id);
+        $this->assertSame($base->id, $employee->fresh()->base_id);
+        $this->assertSame(1, $employee->attendances()->count());
     }
 
     /** @return array<string, mixed> ジンジャーの打刻実績1日ぶん（休憩なし） */

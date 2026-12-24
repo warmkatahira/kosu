@@ -24,8 +24,8 @@ use Illuminate\View\View;
  * 従業員を選ぶ → ジンジャーから稼働時間を取得（スケジュールに合わせてまるめる） → 残業した人は残業時間を追加 → 荷主に割り振る → 確定（稼働時間を全部割り振るまで確定できない）。
  * 他の拠点へ応援に行った時間は、「応援」タブで応援先の拠点に割り振る。
  *
- * 工数がつく拠点（work_records.base_id）は、その日の打刻の勤務地の拠点（勤務地IDを設定した拠点）。
- * 勤務地の拠点が無いときは、いまの拠点。異動の前の日を異動の後に入れても、異動の前の拠点につく。
+ * 工数がつく拠点（work_records.base_id）は、確定するときの従業員の所属拠点。
+ * 確定済みの工数は、異動の後に直しても、確定したときの拠点のまま。
  * 荷主・タブ・応援先も、工数がつく拠点のものを出す。
  */
 class InputController extends Controller
@@ -77,10 +77,8 @@ class InputController extends Controller
             }
         }
 
-        // 工数がつく拠点（その日の打刻の勤務地の拠点）。荷主・タブ・応援先はこの拠点のものを出す
-        $recordBase = $workingTime
-            ? $this->recordBase($base, $workingTime)
-            : ($record?->base ?? $base);
+        // 工数がつく拠点。荷主・タブ・応援先はこの拠点のものを出す
+        $recordBase = $record?->base ?? $base;
 
         // 確定済みの内訳にある荷主は、その後に無効になっていてもボタンに出す（直すときに消えないように）
         $recordCustomerIds = $record?->details->pluck('customer_id')->all() ?? [];
@@ -165,8 +163,8 @@ class InputController extends Controller
             ]);
         }
 
-        // 荷主・応援先は、工数がつく拠点（その日の打刻の勤務地の拠点）で確かめる
-        $recordBase = $this->recordBase($base, $workingTime);
+        // 荷主・応援先は、工数がつく拠点で確かめる
+        $recordBase = $record?->base ?? $base;
         [$allocations, $supports] = $this->validatedAllocations($request, $recordBase);
 
         $total = array_sum($allocations) + array_sum($supports);
@@ -302,19 +300,6 @@ class InputController extends Controller
     private function currentBase(Request $request): Base
     {
         return $request->attributes->get('currentBase');
-    }
-
-    /**
-     * 工数がつく拠点。その日の打刻の勤務地に勤務地IDを設定した拠点があればその拠点、無ければいまの拠点。
-     * 応援に行った日も打刻の勤務地は所属のままなので、応援先の拠点にはならない。
-     */
-    private function recordBase(Base $base, WorkingTime $workingTime): Base
-    {
-        if ($workingTime->storeId === null) {
-            return $base;
-        }
-
-        return Base::where('jinjer_store_id', $workingTime->storeId)->first() ?? $base;
     }
 
     /**

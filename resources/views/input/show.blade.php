@@ -68,7 +68,7 @@
                 @include('input.partials.heading')
                 @if ($recordBase->id !== $base->id)
                     <div class="mb-4 rounded-lg bg-primary-light border border-primary/20 px-4 py-3 text-sm text-primary">
-                        この日の打刻の勤務地は <span class="font-bold">{{ $recordBase->name }}</span> なので、{{ $recordBase->name }} の工数として入力します（荷主も {{ $recordBase->name }} のものです）。
+                        この日の工数は <span class="font-bold">{{ $recordBase->name }}</span> で確定しているので、{{ $recordBase->name }} の工数として修正します（荷主も {{ $recordBase->name }} のものです）。
                     </div>
                 @endif
                 @if ($record && $record->working_minutes !== $workingTime->workingMinutes + $overtimeMinutes)

@@ -185,7 +185,6 @@ class JinjerClient
             breakMinutes: $breakMinutes,
             workingMinutes: $workingMinutes,
             roundedOffMinutes: max(0, $stampedMinutes - $workingMinutes),
-            storeId: isset($attendance['store']['id']) ? (string) $attendance['store']['id'] : null,
         );
     }
 

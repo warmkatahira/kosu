@@ -60,13 +60,13 @@ class EmployeeImportTest extends TestCase
     {
         $manager = User::factory()->baseManager()->for($this->base)->create();
         $mine = Employee::factory()->for($this->base)->create(['jinjer_employee_id' => '0002', 'name' => '旧姓 太郎']);
-        $moved = Employee::factory()->for($this->otherBase)->create(['jinjer_employee_id' => '0003', 'name' => '異動 次郎']);
+        $inOtherBase = Employee::factory()->for($this->otherBase)->create(['jinjer_employee_id' => '0003', 'name' => '旧姓 次郎']);
 
         $this->actingAs($manager)
             ->get(route('admin.employees.import'))
             ->assertOk()
             ->assertSee('佐藤 花子')
-            ->assertSee('他の勤務地 から異動')
+            ->assertSee('他の勤務地 に登録済み')
             ->assertDontSee('第二 三郎')
             ->assertDontSee('未選択 四郎')
             ->assertDontSee($this->otherBase->name)
@@ -76,10 +76,12 @@ class EmployeeImportTest extends TestCase
         $this->actingAs($manager)
             ->post(route('admin.employees.import.store'), ['jinjer_ids' => ['0002', '0003', '0134', '0200', '9999']])
             ->assertRedirect(route('admin.employees.index'))
-            ->assertSessionHas('status', 'ジンジャーから取り込みました（追加 1 件 ／ 異動 1 件 ／ 登録済み 1 件）。');
+            ->assertSessionHas('status', 'ジンジャーから取り込みました（追加 1 件 ／ 登録済み 2 件）。');
 
         $this->assertSame('山田 太郎', $mine->fresh()->name);
-        $this->assertSame($this->base->id, $moved->fresh()->base_id);
+        // 他の拠点に登録済みの人は、氏名だけ合わせて所属は変えない
+        $this->assertSame('異動 次郎', $inOtherBase->fresh()->name);
+        $this->assertSame($this->otherBase->id, $inOtherBase->fresh()->base_id);
         $this->assertDatabaseHas('employees', ['jinjer_employee_id' => '0134', 'name' => '佐藤 花子', 'base_id' => $this->base->id]);
         $this->assertDatabaseCount('employees', 3);
     }
@@ -93,10 +95,23 @@ class EmployeeImportTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.employees.import.storeAll'))
             ->assertRedirect(route('admin.employees.index'))
-            ->assertSessionHas('status', 'ジンジャーから取り込みました（追加 4 件 ／ 異動 0 件 ／ 登録済み 0 件）。勤務地が未選択か、勤務地マスタに無い 2 件は取り込んでいません。');
+            ->assertSessionHas('status', 'ジンジャーから取り込みました（追加 4 件 ／ 登録済み 0 件）。勤務地が未選択か、勤務地マスタに無い 2 件は取り込んでいません。');
 
         $this->assertEqualsCanonicalizing(['0002', '0003', '0134'], $this->base->employees()->pluck('jinjer_employee_id')->all());
         $this->assertSame(['0200'], $this->otherBase->employees()->pluck('jinjer_employee_id')->all());
+    }
+
+    public function test_importing_all_keeps_the_base_of_registered_employees(): void
+    {
+        $admin = User::factory()->admin()->for($this->base)->create();
+        $employee = Employee::factory()->for($this->otherBase)->create(['jinjer_employee_id' => '0002', 'name' => '旧姓 太郎']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.employees.import.storeAll'))
+            ->assertRedirect(route('admin.employees.index'));
+
+        $this->assertSame('山田 太郎', $employee->fresh()->name);
+        $this->assertSame($this->otherBase->id, $employee->fresh()->base_id);
     }
 
     public function test_base_manager_cannot_import_all_work_locations(): void
